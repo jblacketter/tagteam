@@ -137,6 +137,17 @@ Rules the reader follows:
   14 days of dated directories.
 - "Inside the project root" compares path components, not string prefixes: with root
   `/a/proj`, a `cwd` of `/a/proj/sub` matches and `/a/proj-2` does not.
+- **Membership is confirmed on the read that is summarized** (impl review, round 1). Discovery
+  only proposes candidates. A Claude session counts when the lines of the log actually read
+  carry a `cwd` in the project; a Codex session when the first line of the log actually read is
+  a `session_meta` whose `cwd` is in the project (the probe was an earlier open, and the file
+  may have been replaced since). A candidate that fails is skipped with a note and the search
+  goes on, newest first, with no cutoff, until the requested number of sessions is found.
+- `cwd`, start time and `entrypoint` are taken from any line, not only lines that carry usage:
+  until all three are known every line of a Claude log is parsed.
+- The session's subagent directory is looked for only when the log's file name is a plain id
+  (never `.` or `..`). A subagent log over the byte ceiling sets `subagents.partial`, and the
+  text marks the subagent tokens `at least`; the main thread's context is unaffected.
 - "Current" is the most recently modified matching session per provider. Role names come from
   `tagteam.yaml` (`claude` is the lead here, `codex` the reviewer). When both roles use the same
   provider the output is labelled by provider only; the reader does not guess which tab is which.
