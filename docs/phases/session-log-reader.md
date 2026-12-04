@@ -192,13 +192,25 @@ labelled as constructed.
   checks `fstat` for a regular file, and reads line by line with a byte ceiling (64 MB) and a
   per-line ceiling (lines over 8 MB are skipped and counted in `unparsed_lines`; `prompt_snapshot`
   and `api-request-blob` lines are large and carry nothing the reader needs).
-- **The guard covers the whole path, not only the leaf.** `O_NOFOLLOW` protects the last
-  component only, so a symlinked parent would be followed. The two roots (`<home>/.claude/projects`
-  and `<home>/.codex/sessions`) are taken as given. Below them, discovery lists directories with
-  `os.scandir` and accepts an entry only by `lstat` type: a directory must be a real directory
-  (Claude project directory, session directory, `subagents/`, Codex year / month / day), a log
-  must be a regular file. A symlink at any level is skipped and reported in a note, never
-  followed. Every file open, the Codex first-line probe included, is the guarded open above.
+- **The guard covers the whole path, anchored at `home`.** `O_NOFOLLOW` protects the last
+  component only, so a symlinked parent would be followed. Nothing below the supplied `home` is
+  trusted: `.claude`, `.claude/projects`, `.codex` and `.codex/sessions` are checked like every
+  directory under them (Claude project directory, session directory, `subagents/`, Codex year /
+  month / day). `home` itself is taken as given (it is the caller's argument, `Path.home()` in
+  the CLI).
+  - **Walk by descriptor, not by path.** Each directory is opened relative to its already
+    verified parent: `os.open(name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW, dir_fd=parent_fd)`,
+    then `fstat` must say directory. Listing is `os.scandir(fd)`, entries are accepted by their
+    `lstat` type, and every log is opened with `dir_fd=` its verified directory through the
+    guarded open above (the Codex first-line probe included). No open after the first uses a
+    path string, so replacing a parent with a symlink after it was checked cannot redirect a
+    later open: the descriptor still names the directory that was verified.
+  - A symlink or non-directory at any level ends that branch with a note and is never followed.
+    A symlinked `.claude` or `.codex` means that provider reports no sessions, with the note.
+  - Where the platform lacks `dir_fd` opens or `O_NOFOLLOW` (`os.open in os.supports_dir_fd`
+    is false: Windows), the reader falls back to the `lstat`-chain check `safe_read` uses,
+    from `home` down, and the summary carries a note that the walk was not descriptor-anchored.
+    The descriptor walk is what the criteria test, on macOS and Linux.
 - **A log over the byte ceiling is reported as partial, never as current.** The reader reads up
   to the ceiling (a `max_bytes` argument, 64 MB by default, so tests can lower it) and sets
   `partial`. In a partial summary every "latest" value is `None` with a note: `context`,
@@ -250,6 +262,13 @@ labelled as constructed.
    note; and a FIFO named like a rollout file met by the Codex first-line probe, which returns
    without blocking (the test fails on a timeout). A rollout whose first line is over the
    per-line ceiling does not match and is not read further.
+   Symlinks at the provider and log-root levels, for both providers (`.claude`,
+   `.claude/projects`, `.codex`, `.codex/sessions`, each pointing at a directory tree with a
+   valid matching log): no session, a note, and the target's files are never opened. Parent
+   replacement: after the reader has opened a directory, the test renames it away and puts a
+   symlink to a decoy tree (a different session with different totals) in its place before the
+   logs are opened (a hook between listing and opening); the summary is the original session's
+   or nothing, never the decoy's.
 9. A project directory that matches by name but whose sessions carry another `cwd` is skipped.
    A sibling directory that shares the root's string prefix (`proj-2` beside `proj`) does not
    match, for Claude and for Codex.
