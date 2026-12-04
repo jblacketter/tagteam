@@ -78,6 +78,7 @@ limits              [{name, used_percent, window_minutes, resets_at}]      (code
 skills              {available: [names], used: {name: count}, never_used: [names]}   (claude)
 subagents           {used: {type: count}, totals: {...token fields...}}              (claude)
 unparsed_lines      int
+partial             None | {bytes_read, bytes_total}    set when the byte ceiling cut the log off
 notes               [str]    plain-language reasons a field is missing
 ```
 
@@ -95,6 +96,29 @@ Rules the reader follows:
   tool call's `input.skill`. **Never used** is the difference, for this session only.
 - **Subagents** are `Agent` / `Task` tool calls by `input.subagent_type`; their tokens come from
   the session's `subagents/*.jsonl` files and are reported separately from the main thread.
+- **Codex accounting** (pinned by criterion 13; checked on the 36 rollout files here, 1,449
+  `token_count` events, on 2026-12-04):
+  - `info.total_token_usage` is a running total for the session. **Totals are the last event's
+    snapshot. Snapshots are never added together.**
+  - `input_tokens` includes `cached_input_tokens` (`total_tokens` = input + output in every
+    event seen). So that a field means the same for both providers: `cache_read` =
+    `cached_input_tokens`, `input` = `input_tokens - cached_input_tokens`, `cache_write` =
+    `cache_write_input_tokens`, `output` = `output_tokens`. `reasoning_output_tokens` is not
+    added to anything. If cached exceeds input, nothing is subtracted and a note says so.
+  - **Context is `info.last_token_usage.input_tokens` of the last event** (the size of the
+    latest prompt, cached part included), with `model_context_window` from the same event.
+    The running total is never used for context. No window or a zero window: percent is `None`.
+  - **Repeated totals**: an event whose `total_token_usage` equals the previous event's is not a
+    new request (7 seen). `requests` counts the distinct snapshots.
+  - **Missing usage**: an event with no `info`, or without `total_token_usage`, adds nothing to
+    tokens and is counted in a note; its `rate_limits` are still read. No event with usage:
+    totals and context are `None`. (None seen here; `info: null` is known from earlier Codex
+    versions.)
+  - **Model attribution**: each distinct snapshot's increase over the previous one goes to the
+    `model` of the latest `turn_context` line before it (`unknown` if there is none yet). The
+    per-model figures add up to the totals exactly. If a running total ever goes down (not
+    seen), `models` is `None` with a note and the totals stay the last snapshot.
+  - Limits are the last event's `rate_limits.primary` / `.secondary`.
 - **Nothing else leaves the log.** No prompt text, message text, tool input, command, file path
   or thinking is ever returned. The only strings taken from a log are model names, skill names,
   subagent type names, ids and timestamps.
@@ -105,8 +129,12 @@ Rules the reader follows:
   carry a `cwd` equal to the project root or inside it. A directory that matches by name but
   whose sessions say another `cwd` is skipped with a note.
 - Codex: rollout files whose `session_meta.payload.cwd` is the project root or inside it. Only
-  the first line of each file is read to decide. The scan covers the last 14 days of dated
-  directories.
+  the first line of each file is read to decide, through the same guarded open and under the
+  same per-line ceiling as a full read; a file whose first line is not a `session_meta` (7 of
+  the 36 here, an older layout) or is over the ceiling does not match. The scan covers the last
+  14 days of dated directories.
+- "Inside the project root" compares path components, not string prefixes: with root
+  `/a/proj`, a `cwd` of `/a/proj/sub` matches and `/a/proj-2` does not.
 - "Current" is the most recently modified matching session per provider. Role names come from
   `tagteam.yaml` (`claude` is the lead here, `codex` the reviewer). When both roles use the same
   provider the output is labelled by provider only; the reader does not guess which tab is which.
@@ -137,7 +165,12 @@ codex (reviewer)   session 019ac3e1, last activity 7:12 AM PST
 ### 4. Tests (`tests/test_agentlogs.py`)
 Fixtures are real session logs reduced by a script to the fields the reader uses, with all text
 content dropped (the same rule as `tests/fixtures/codex_tails/`: captured, not hand-written). The
-reduction script is committed under `tests/fixtures/agentlogs/`.
+reduction script is committed under `tests/fixtures/agentlogs/`, keeps only an allowlist of
+keys, and is itself run against the marker log of criterion 6.
+
+Cases that no captured log contains (missing usage, a falling total, a log over the ceiling,
+the marker log) are small logs built in the test from numbers and field names only, and are
+labelled as constructed.
 
 ## Out of scope
 - Any write: no database rows, no snapshots, no files under `.tagteam/`. Claude Code deletes old
@@ -159,6 +192,22 @@ reduction script is committed under `tests/fixtures/agentlogs/`.
   checks `fstat` for a regular file, and reads line by line with a byte ceiling (64 MB) and a
   per-line ceiling (lines over 8 MB are skipped and counted in `unparsed_lines`; `prompt_snapshot`
   and `api-request-blob` lines are large and carry nothing the reader needs).
+- **The guard covers the whole path, not only the leaf.** `O_NOFOLLOW` protects the last
+  component only, so a symlinked parent would be followed. The two roots (`<home>/.claude/projects`
+  and `<home>/.codex/sessions`) are taken as given. Below them, discovery lists directories with
+  `os.scandir` and accepts an entry only by `lstat` type: a directory must be a real directory
+  (Claude project directory, session directory, `subagents/`, Codex year / month / day), a log
+  must be a regular file. A symlink at any level is skipped and reported in a note, never
+  followed. Every file open, the Codex first-line probe included, is the guarded open above.
+- **A log over the byte ceiling is reported as partial, never as current.** The reader reads up
+  to the ceiling (a `max_bytes` argument, 64 MB by default, so tests can lower it) and sets
+  `partial`. In a partial summary every "latest" value is `None` with a note: `context`,
+  `limits`, `skills.available` and `skills.never_used`. Counted values (`totals`, `models`,
+  `compactions`, `skills.used`, `subagents`) are kept as lower bounds. The text output says so
+  on its own line (`partial: read the first 64 MB of 91 MB; context and limits not shown, counts
+  are at least`) and prefixes those counts with `at least`. Exit 0. A session still being
+  written is not partial: the read stops at the size seen at open, and an unfinished last line
+  is the ordinary truncated-line case.
 - **Cheap rejection.** A line is JSON-parsed only if it contains one of the few markers the reader
   cares about (`"usage"`, `"tool_use"`, `"skill_listing"`, `"compact_boundary"`, `"token_count"`,
   `"session_meta"`, `"turn_context"`). Measure before adding anything cleverer.
@@ -188,21 +237,47 @@ reduction script is committed under `tests/fixtures/agentlogs/`.
 5. Subagent calls are counted by type, and subagent tokens are reported apart from the main
    thread.
 6. A test builds a log with a marker string in every text-bearing field (prompt, message text,
-   tool input, command, thinking) and asserts the marker appears nowhere in the summary, the
-   text output or the JSON output.
+   tool input, command, thinking), including the free-form siblings of the fields the reader
+   does take (`prompt`, `description` and `args` beside `subagent_type` and `skill` in `Agent`
+   and `Skill` inputs), and asserts the marker appears nowhere in the summary, the text output
+   or the JSON output. The fixture reduction script run on the same log emits no marker and no
+   key outside its allowlist.
 7. Truncated last line, non-JSON line, unknown line types, a renamed `usage` key and an empty
    file each produce a summary with `unparsed_lines` or a note, and exit 0.
 8. A symlinked session file, a FIFO and a directory in place of a log are refused without
-   blocking.
+   blocking. So are: a symlinked directory holding a normal log, at each level (Claude project
+   directory, `subagents/`, a Codex day directory), which contributes no session and produces a
+   note; and a FIFO named like a rollout file met by the Codex first-line probe, which returns
+   without blocking (the test fails on a timeout). A rollout whose first line is over the
+   per-line ceiling does not match and is not read further.
 9. A project directory that matches by name but whose sessions carry another `cwd` is skipped.
+   A sibling directory that shares the root's string prefix (`proj-2` beside `proj`) does not
+   match, for Claude and for Codex.
 10. `TAGTEAM_READ_ONLY=1 tagteam context` works. After a run, `git status` is clean and no file
     under `.tagteam/`, `~/.claude/` or `~/.codex/` has a changed mtime (checked in a temp home).
 11. `tagteam context` on the 4.8 MB sample finishes in under 2 seconds on this machine.
 
+12. Partial log: with `max_bytes` lowered so that a later request (larger context, more tokens)
+    lies beyond it, `partial` carries both byte counts; `context`, `limits`, `skills.available`
+    and `skills.never_used` are `None`; the totals equal the requests inside the ceiling only;
+    the text output has the `partial:` line and `at least`; the JSON has the same values. The
+    same log read with the default ceiling gives the later request's context and `partial: None`.
+13. Codex accounting, on a log with at least five `token_count` events that includes a repeated
+    total, an event without `info`, and a model switch, with exact expected numbers: totals equal
+    the last snapshot (cached input reported as `cache_read` and not also inside `input`);
+    `requests` excludes the repeat; context equals the last event's `last_token_usage.input_tokens`
+    and its percent of `model_context_window`; the two models' figures add up to the totals. The
+    numbers are chosen so that adding snapshots together, counting cached input twice, or using
+    the running total as context each gives a different answer. A falling total gives
+    `models: None` and a note.
+
 ## Risks and open questions for the reviewer
 - **Format drift is the main risk.** The fields were verified on one machine on one day. The
-  design answer is criterion 7 plus "unknown, never a guess". Is that enough, or should the
-  output also print the Claude Code / Codex version the log was written by?
+  design answer is criterion 7 plus "unknown, never a guess". Printing the Claude Code / Codex
+  version that wrote the log stays optional (reviewer, round 1) and is not in this phase.
+- **Codex also writes `token_usage_record` lines** (with `model`, `turn_token_usage`,
+  `thread_token_usage`). Seen on 2026-12-04, not studied. The reader does not use them;
+  `token_count` plus `turn_context` is enough for criterion 13.
 - **Headless sessions also write logs.** A panel lens or briefer run in this project may be the
   most recently modified Claude session. Claude lines carry an `entrypoint` field; the values
   seen for headless versus interactive runs are not yet verified. If they differ reliably,
