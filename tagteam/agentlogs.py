@@ -37,7 +37,6 @@ from pathlib import Path
 MAX_BYTES = 64 * 1024 * 1024      # per log; beyond it the summary is `partial`
 MAX_LINE = 8 * 1024 * 1024        # a longer line is skipped and counted
 CODEX_DAYS = 14                   # dated directories scanned for Codex rollouts
-MAX_CANDIDATES = 25               # Claude logs read at most while looking for this project's
 HEADLESS_ENTRYPOINTS = ("sdk-cli",)   # `claude -p`; seen only in headless runs (2026-12-04)
 
 _O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
@@ -187,6 +186,7 @@ class _Lines:
         self.mtime = st.st_mtime
         self.bytes_read = 0
         self.unparsed = 0
+        self.line_no = 0                 # of the line last handed out (1 = the log's first)
         self._fd, self._max_line = fd, MAX_LINE if max_line is None else max_line
 
     def __iter__(self):
@@ -203,15 +203,18 @@ class _Lines:
                     continue
                 if not ended and len(piece) > self._max_line:
                     self.unparsed += 1
+                    self.line_no += 1
                     skipping = True
                     continue
                 if not ended and self.partial and self.bytes_read >= self.limit:
                     break                         # cut by the ceiling, not a real line
+                self.line_no += 1
                 yield piece
 
-    def objects(self, markers):
+    def objects(self, markers, parse_all=None):
+        """Parsed lines that contain a marker; every line while `parse_all()` is true."""
         for line in self:
-            if not any(m in line for m in markers):
+            if not any(m in line for m in markers) and not (parse_all and parse_all()):
                 continue
             try:
                 obj = json.loads(line)
@@ -290,7 +293,7 @@ def _claude_usage(message):
             _int(usage.get("cache_creation_input_tokens")) or 0)
 
 
-def _claude_requests(lines, on_object=None):
+def _claude_requests(lines, on_object=None, parse_all=None):
     """{request key: (model, tokens, sidechain, timestamp)}, one entry per request, in order.
 
     A request is written as several `assistant` lines that repeat its usage;
@@ -298,7 +301,7 @@ def _claude_requests(lines, on_object=None):
     Returns (requests, assistant lines that carried no readable usage).
     """
     requests, no_usage, lone = {}, 0, 0
-    for obj in lines.objects(_CLAUDE_MARKERS):
+    for obj in lines.objects(_CLAUDE_MARKERS, parse_all):
         try:
             if on_object is not None:
                 on_object(obj)
@@ -379,7 +382,11 @@ def read_claude(session, project_root=None, max_bytes=MAX_BYTES):
                     key = key or "unnamed"
                     bucket[key] = bucket.get(key, 0) + 1
 
-        requests, no_usage = _claude_requests(lines, on_object)
+        # cwd, start time and entrypoint sit on ordinary lines (a user message, say) that carry
+        # no marker: until all three are known every line is parsed, not only marker lines.
+        requests, no_usage = _claude_requests(
+            lines, on_object,
+            parse_all=lambda: seen["cwd"] is None or seen["started"] is None or seen["entry"] is None)
         out["unparsed_lines"] = lines.unparsed
         out["started_at"], out["entrypoint"] = seen["started"], seen["entry"]
         if project_root is not None:
@@ -414,17 +421,15 @@ def read_claude(session, project_root=None, max_bytes=MAX_BYTES):
         sub_totals, sub_files, sub_partial = _claude_subagents(
             dir_fd, session["name"], max_bytes, out)
         out["subagents"] = {"used": dict(sorted(seen["agents"].items())),
-                            "totals": sub_totals, "files": sub_files}
-
-        if lines.partial or sub_partial:
-            if lines.partial:
-                _mark_partial(out, lines)
-                out["context"] = None
-                out["skills"]["available"] = None
-                out["skills"]["never_used"] = None
-            else:
-                out["notes"].append("a subagent log is over the size ceiling: "
-                                    "subagent tokens are a lower bound")
+                            "totals": sub_totals, "files": sub_files, "partial": sub_partial}
+        if sub_partial:
+            out["notes"].append("a subagent log is over the size ceiling: "
+                                "subagent tokens are a lower bound")
+        if lines.partial:
+            _mark_partial(out, lines)
+            out["context"] = None
+            out["skills"]["available"] = None
+            out["skills"]["never_used"] = None
         return out
     finally:
         os.close(dir_fd)
@@ -433,6 +438,9 @@ def read_claude(session, project_root=None, max_bytes=MAX_BYTES):
 def _claude_subagents(project_fd, log_name, max_bytes, out):
     """Token totals of `<session>/subagents/*.jsonl`: (totals | None, files read, any partial)."""
     stem = log_name[:-len(".jsonl")] if log_name.endswith(".jsonl") else log_name
+    if _ident(stem) is None:        # '.', '..' or anything that is not one plain name
+        out["notes"].append("the session file name is not a plain id: subagent logs not looked for")
+        return None, 0, False
     sess_fd, why = _open_dir(stem, dir_fd=project_fd)
     if sess_fd is None:
         if why != "missing":
@@ -581,7 +589,6 @@ def _codex_snapshot(usage):
 def read_codex(session, project_root=None, max_bytes=MAX_BYTES):
     """Summary of one Codex session (a record from `codex_sessions`)."""
     out = _blank("codex", session)
-    out["started_at"] = session.get("started_at")
     if not anchored():
         out["notes"].append(_UNANCHORED_NOTE)
         return out
@@ -605,16 +612,20 @@ def read_codex(session, project_root=None, max_bytes=MAX_BYTES):
     fell = odd_cache = False
     no_usage = 0
     context = limits = None
+    out["session_id"] = out["started_at"] = None     # from this read's first line, not the probe's
     for obj in lines.objects(_CODEX_MARKERS):
+        first = lines.line_no == 1
         try:
             kind, payload = obj.get("type"), obj.get("payload")
             if not isinstance(payload, dict):
                 continue
             if kind == "session_meta":
-                if project_root is not None and out["in_project"] is None:
+                if not first:
+                    continue             # only the log's first line says whose session it is
+                if project_root is not None:
                     out["in_project"] = _inside(payload.get("cwd"), _roots(project_root))
-                out["session_id"] = _ident(payload.get("id")) or out["session_id"]
-                out["started_at"] = _ts(payload.get("timestamp")) or out["started_at"]
+                out["session_id"] = _ident(payload.get("id"))
+                out["started_at"] = _ts(payload.get("timestamp"))
             elif kind == "turn_context":
                 model = _name(payload.get("model")) or model
             elif payload.get("type") == "token_count":
@@ -706,7 +717,7 @@ def summary(project_root, home=None, limit=1, max_bytes=MAX_BYTES, include_headl
 
     notes = []
     picked, headless, other_cwd = [], [], 0
-    for session in claude_sessions(project_root, home, notes)[:MAX_CANDIDATES]:
+    for session in claude_sessions(project_root, home, notes):     # newest first, no cutoff
         one = read_claude(session, project_root, max_bytes)
         if not one["in_project"]:
             other_cwd += 1
@@ -727,8 +738,19 @@ def summary(project_root, home=None, limit=1, max_bytes=MAX_BYTES, include_headl
                         "looked_in": f"~/.claude/projects/{encoded_project_dir(os.path.abspath(str(project_root)))}"}
 
     notes = []
-    sessions = [read_codex(s, project_root, max_bytes)
-                for s in codex_sessions(project_root, home, notes)[:limit]]
+    sessions, stale = [], 0
+    for session in codex_sessions(project_root, home, notes):
+        # The probe and this read are two opens: the file may have been replaced in between.
+        # Only what THIS read's own session_meta says about the project counts.
+        one = read_codex(session, project_root, max_bytes)
+        if one["in_project"] is not True:
+            stale += 1
+            continue
+        sessions.append(one)
+        if len(sessions) >= limit:
+            break
+    if stale:
+        notes.append(f"{stale} Codex log(s) no longer say they ran in this project when read: skipped")
     result["codex"] = {"sessions": sessions, "notes": notes,
                        "looked_in": f"~/.codex/sessions (last {CODEX_DAYS} days)"}
     return result
@@ -857,6 +879,8 @@ def render_session(s, roles=None, skills=False):
             t = sub["totals"]
             text += (f" ({_n(t['input'] + t['cache_read'] + t['cache_write'])} in, "
                      f"{_n(t['output'])} out, apart from the main thread)")
+            if sub.get("partial") and not least:
+                text += "   (at least: a subagent log is over the size ceiling)"
         rows.append(f"  subagents {least}{text}")
     return "\n".join(rows)
 

@@ -762,6 +762,138 @@ class TestPartial:
         assert s["partial"] is None and s["unparsed_lines"] == 1 and s["totals"]["requests"] == 1
 
 
+# ------------------------------------------- impl review round 1: regressions
+
+class TestReviewRoundOne:
+    def test_codex_log_replaced_by_another_projects_between_probe_and_read(self, env, monkeypatch):
+        """1. Membership is what the summarized descriptor's own first line says."""
+        root, home = env
+        stale = write(codex_day(home) / "rollout-new.jsonl", [meta(root), count((11, 0, 1), 11)])
+        good = write(codex_day(home) / "rollout-old.jsonl",
+                     [meta(root, sid="good-session"), count((22, 0, 2), 22)])
+        os.utime(good, (1_000_000, 1_000_000))
+        real = agentlogs.codex_sessions
+
+        def discover_then_replace(*a, **k):
+            found = real(*a, **k)
+            assert [f["name"] for f in found] == ["rollout-new.jsonl", "rollout-old.jsonl"]
+            write(stale, [meta("/another/project", sid="other-project"), count((99999, 0, 9), 99999)])
+            return found
+        monkeypatch.setattr(agentlogs, "codex_sessions", discover_then_replace)
+        result = agentlogs.summary(root, home)
+        s = only(result, "codex")                      # went on to the next matching one
+        assert s["session_id"] == "good-session" and s["totals"]["input"] == 22
+        assert "99999" not in json.dumps(result) and "other-project" not in json.dumps(result)
+        assert any("1 Codex log(s) no longer say" in n for n in result["codex"]["notes"])
+
+    def test_codex_identity_comes_from_the_first_line_only(self, env):
+        root, home = env
+        write(codex_day(home) / "rollout-a.jsonl",
+              [meta(root, sid="first"), count((10, 0, 1), 10), meta("/another/project", sid="later")])
+        assert only(agentlogs.summary(root, home), "codex")["session_id"] == "first"
+        session = agentlogs.codex_sessions(root, home)[0]
+        write(codex_day(home) / "rollout-a.jsonl",
+              ["not json", meta(root, sid="second-line"), count((10, 0, 1), 10)])
+        one = agentlogs.read_codex(session, root)
+        assert one["in_project"] is None and one["session_id"] is None
+        assert agentlogs.summary(root, home)["codex"]["sessions"] == []
+
+    def test_all_30_returns_30_matching_sessions(self, env):
+        """2. No silent cutoff."""
+        root, home = env
+        for i in range(30):
+            path = write(claude_dir(home, root) / f"s{i:02d}.jsonl", [a_line("r", i + 1, 1, cwd=root)])
+            os.utime(path, (1_000_000 + i, 1_000_000 + i))
+        sessions = agentlogs.summary(root, home, limit=30, include_headless=True)["claude"]["sessions"]
+        assert [s["session_id"] for s in sessions] == [f"s{i:02d}" for i in range(29, -1, -1)]
+
+    def test_an_interactive_session_behind_26_newer_headless_runs_is_found(self, env):
+        root, home = env
+        d = claude_dir(home, root)
+        old = write(d / "interactive.jsonl", [a_line("r", 5, 1, cwd=root)])
+        os.utime(old, (1_000_000, 1_000_000))
+        for i in range(26):
+            path = write(d / f"headless{i:02d}.jsonl", [a_line("r", 7, 1, cwd=root, entrypoint="sdk-cli")])
+            os.utime(path, (2_000_000 + i, 2_000_000 + i))
+        result = agentlogs.summary(root, home)
+        assert only(result, "claude")["session_id"] == "interactive"
+        assert not any("only headless" in n for n in result["claude"]["notes"])
+
+    def test_metadata_on_a_line_without_a_marker(self, env):
+        """3. cwd, start time and entrypoint come from an ordinary first line."""
+        root, home = env
+        first = {"type": "user", "cwd": str(root), "timestamp": "2026-12-04T08:00:00.000Z",
+                 "entrypoint": "sdk-cli", "message": {"role": "user", "content": "hello"}}
+        usage = {"type": "assistant", "requestId": "r1", "timestamp": "2026-12-04T09:30:00.000Z",
+                 "message": {"model": "model-a", "usage": {"input_tokens": 3, "output_tokens": 4}}}
+        write(claude_dir(home, root) / "s.jsonl", [first, usage])
+        result = agentlogs.summary(root, home, include_headless=True)
+        s = only(result, "claude")
+        assert s["in_project"] is True and s["totals"]["requests"] == 1
+        assert s["started_at"] == "2026-12-04T08:00:00.000Z"       # not the first usage time
+        assert s["entrypoint"] == "sdk-cli"
+        assert s["context"]["as_of"] == "2026-12-04T09:30:00.000Z"
+        assert "hello" not in json.dumps(result)
+
+    def test_metadata_split_over_several_marker_less_lines(self, env):
+        root, home = env
+        write(claude_dir(home, root) / "s.jsonl", [
+            {"type": "mode", "mode": "normal"},
+            {"type": "user", "timestamp": "2026-12-04T08:00:00.000Z"},
+            "a broken line with no marker",
+            {"type": "user", "cwd": str(root)},
+            {"type": "user", "entrypoint": "cli"},
+            {"type": "assistant", "requestId": "r1",
+             "message": {"usage": {"input_tokens": 3, "output_tokens": 4}}}])
+        s = only(agentlogs.summary(root, home), "claude")
+        assert (s["started_at"], s["entrypoint"]) == ("2026-12-04T08:00:00.000Z", "cli")
+        assert s["unparsed_lines"] == 1
+
+    def test_a_truncated_subagent_log_under_a_complete_parent(self, env):
+        """4. The child's tokens are a lower bound and say so; the parent's context stays."""
+        root, home = env
+        d = claude_dir(home, root)
+        parent = write(d / "s.jsonl", [a_line("r1", 100, 10, cwd="/p")])
+        (d / "s.jsonl").write_text(json.dumps(a_line("r1", 100, 10, cwd=root)) + "\n")
+        child_lines = [a_line(f"c{i}", 10, 1, cwd=root) for i in range(40)]
+        child = write(d / "s" / "subagents" / "agent-1.jsonl", child_lines)
+        ceiling = (d / "s.jsonl").stat().st_size + len(json.dumps(child_lines[0])) * 3
+        assert parent.stat().st_size < ceiling < child.stat().st_size
+        s = only(agentlogs.summary(root, home, max_bytes=ceiling), "claude")
+        assert s["partial"] is None and s["context"]["tokens"] == 100
+        assert s["subagents"]["partial"] is True
+        assert 0 < s["subagents"]["totals"]["requests"] < 40
+        text = agentlogs.render_session(s)
+        assert "context   100 tokens" in text
+        assert "at least: a subagent log is over the size ceiling" in text
+        assert "tokens    1 requests" in text                   # the main thread is not "at least"
+        whole = only(agentlogs.summary(root, home), "claude")
+        assert whole["subagents"]["partial"] is False and whole["subagents"]["totals"]["requests"] == 40
+        assert "at least" not in agentlogs.render_session(whole)
+
+    @pytest.mark.parametrize("name", ["..jsonl", "...jsonl", ".hidden.jsonl", "a b.jsonl"])
+    def test_a_session_file_whose_stem_is_not_a_plain_id(self, env, monkeypatch, name):
+        """5. '.' and '..' are never opened as the session directory."""
+        root, home = env
+        d = claude_dir(home, root)
+        write(d / name, [a_line("r1", 1, 1, cwd=root)])
+        trap = [a_line("x", 77777, 1, cwd=root)]
+        write(d / "subagents" / "agent-1.jsonl", trap)               # what '.' would reach
+        write(d.parent / "subagents" / "agent-1.jsonl", trap)        # what '..' would reach
+        dirs, real = [], agentlogs._open_dir
+
+        def spy(component, dir_fd=None):
+            dirs.append(component)
+            return real(component, dir_fd=dir_fd)
+        monkeypatch.setattr(agentlogs, "_open_dir", spy)
+        s = only(agentlogs.summary(root, home), "claude")
+        assert s["totals"]["requests"] == 1 and s["session_id"] is None
+        assert s["subagents"]["totals"] is None and s["subagents"]["files"] == 0
+        assert "77777" not in json.dumps(s)
+        assert not {".", "..", "subagents"} & set(dirs)
+        assert any("not a plain id" in n for n in s["notes"])
+
+
 # ------------------------------------------------------- the command itself
 
 class TestContextCommand:
