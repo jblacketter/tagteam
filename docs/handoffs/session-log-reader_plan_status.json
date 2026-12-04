@@ -1,0 +1,25 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 3,
+  "phase": "session-log-reader",
+  "type": "plan",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-04",
+  "baseline": {
+    "sha": "cd7a9f8b677795a372af210c404da530572fe1a7",
+    "dirty_paths": [],
+    "captured_at": "2026-12-04T15:45:45.967524+00:00",
+    "source": "plan-init"
+  },
+  "impl_boundary": {
+    "sha": "9b682e69d4e05abd843f2ef551a525c508d5f7f3",
+    "dirty": {
+      "docs/handoffs/session-log-reader_plan_rounds.jsonl": "2c7f43620acfd529e17e211b3a0f93481d868a323c3230d35f30ed7c00b32ed8",
+      "docs/handoffs/session-log-reader_plan_status.json": "64ca085857cde86773a91f58b7cc8e67ab7ce06f49d04883ffdeb5d9c1cb56c5"
+    },
+    "captured_at": "2026-12-04T15:49:48.760349+00:00",
+    "source": "plan-approve"
+  }
+}
