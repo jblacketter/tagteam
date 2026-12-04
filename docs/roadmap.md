@@ -8,6 +8,15 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 82: Cockpit session panel (cockpit-session-panel)
+- **Status:** Not started. Planned after Phase 81 lands; its plan is written then.
+- **Description:** Show Phase 81's data in the cockpit: per agent, the current session's context size, tokens, models, limits, and the skills and subagents available, used and never used. One read endpoint over `agentlogs.summary()` (not part of the stable read API at first), one panel, tested in real Chromium like the other cockpit slices. No new data and no writes.
+- **Depends on:** Phase 81
+
+### Phase 81: Session log reader: tokens, context, skills (session-log-reader)
+- **Status:** Planning. See `docs/phases/session-log-reader.md`.
+- **Description:** Token usage is recorded only for headless turns, and the real workflow is interactive tabs, so most work shows nothing; nothing shows context fill or which skills an agent used. Both agents already write this to their own session logs (`~/.claude/projects/`, `~/.codex/sessions/`). Add `tagteam/agentlogs.py`, a read-only reader for those logs, and `tagteam context`, which prints per agent the current session's context size, token totals by model, Codex limits, and skills and subagents available, used and never used. Writes nothing, returns no prompt or message text, and reports "unknown" for anything the log does not carry (Claude's window size, so no Claude percentage). The idea comes from the RTK dashboard; no RTK code or proxy is used. This is the transcript-reading phase that Phase 55 set aside.
+
 ### Phase 80: The turn slot marker is replaced atomically (atomic-turn-slot-marker)
 - **Status:** ✅ Complete. Plan approved round 1, impl approved round 1 (2026-11-16); gate: 2,737 passed, 7 skipped at `1214cb7`; CI: 2,751 passed, 4 skipped. Merged (PR #70). Released in 3.14.13. Windows not exercised. See `docs/phases/atomic-turn-slot-marker.md`.
 - **Description:** `claim_turn_slot()` and `update_turn_slot()` write `.tagteam/turns/inflight.json` with `Path.write_text` (truncate, then write) while readers are lock-free. A reader that lands in between gets an empty file, and the slot reads as free while a turn holds it: the cockpit and hub show nothing in flight, `tagteam tail --follow` can stop early, and the gate and panel cannot name the holder. This is the launchpad endpoint test flake seen in CI on `main` (2026-09-25, 2026-11-16); reproduced on demand by widening the window. Fix: one helper writes a temporary file and `os.replace`s it over the marker. No double claim was ever possible (the claim reads under the writers' lock). Engine-only; no contract or CLI change.
