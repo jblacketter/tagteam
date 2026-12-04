@@ -12,6 +12,7 @@ import json
 import os
 import shutil
 import threading
+import time
 from datetime import date
 from pathlib import Path
 
@@ -913,7 +914,23 @@ class TestContextCommand:
         assert "context   60,672 of 475,000 tokens (13%)" in out
         assert "tokens    9 requests: 412k in (366.1k cached), 4,627 out" in out
         assert "limits    5-hour 2% used, resets " in out and "weekly 21% used" in out
-        assert "$" not in out and "UTC" not in out
+        assert "$" not in out
+
+    @pytest.mark.skipif(not hasattr(time, "tzset"), reason="needs time.tzset")
+    def test_times_are_shown_in_the_machines_zone(self, monkeypatch):
+        """The zone is the machine's, whatever it is (CI runs in UTC), so pin one here."""
+        try:
+            monkeypatch.setenv("TZ", "America/Los_Angeles")
+            time.tzset()
+            assert agentlogs._local("2020-01-15T15:33:00Z") == "Jan 15 7:33 AM PST"
+            assert agentlogs._local("2020-07-15T15:33:00+00:00") == "Jul 15 8:33 AM PDT"
+            monkeypatch.setenv("TZ", "UTC")
+            time.tzset()
+            assert agentlogs._local("2020-01-15T15:33:00Z") == "Jan 15 3:33 PM UTC"
+            assert agentlogs._local(None) == "unknown" and agentlogs._local("not a time") == "unknown"
+        finally:
+            monkeypatch.undo()
+            time.tzset()
 
     def test_json_all_and_skills(self, env, monkeypatch, capsys):
         root, home = env
