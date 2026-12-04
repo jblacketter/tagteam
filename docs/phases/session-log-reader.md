@@ -4,7 +4,7 @@
 - [x] Planning
 - [x] Implementation
 - [x] Implementation Review
-- [ ] Complete
+- [x] Complete
 
 ## Summary
 tagteam records token usage only for headless turns (the `usage` table, Phase 31 and 55). The
