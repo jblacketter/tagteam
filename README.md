@@ -224,6 +224,7 @@ tagteam job start ci-watch --workflow "Publish to PyPI" --ref v1.2.3   # bound t
 tagteam job start ci-watch --pypi tagteam==1.2.3   # until /simple/ lists it (the JSON API lags)
 tagteam job list / status ID / log ID / cancel ID  # running + the last 24 h; `lost` = the runner is gone
 tagteam usage [--by role|cycle|model|kind] [--json]   # per-turn tokens and roll-ups (no dollars in text)
+tagteam context [--all [N]] [--skills] [--json]   # each agent's current session from its own log: context size, tokens, limits, skills used
 tagteam report --phase P [--json]             # what a phase took: rounds, bounces, gate/turn time, usage coverage
 tagteam bench select | run --round P:T:N --cell claude:sonnet:high [--yes] | table   # replay reviews at other models/efforts
 ```
@@ -346,6 +347,7 @@ tagteam orders [--json] / stop phase|roadmap|--unset / add "note" / remove ID / 
 tagteam config keys / set KEY VALUE [--preview] [--expect SHA]   # safe tagteam.yaml edits (comments kept)
 tagteam job start ci-watch (--pr N | --run ID | --workflow NAME --ref REF|--sha SHA | --pypi PKG==VER) / list / status / log / cancel
 tagteam usage [--by role|cycle|model|kind]... [--json]
+tagteam context [--all [N]] [--skills] [--json]   # reads the Claude Code / Codex session logs; writes nothing
 tagteam report --phase P [--json]      # read-only phase measurement; paste into the phase doc's closeout
 tagteam bench select|run|table         # review bench: dry run unless --yes; ~1 reviewer turn per pair
 tagteam serve [--theme cockpit|saloon] [--host H] [--port N] [--max-sse N]   # the cockpit (default); saloon = legacy dashboard

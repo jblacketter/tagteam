@@ -405,6 +405,8 @@ Commands:
   job           Background jobs, no model: `job start ci-watch --pr N | --run ID | --workflow NAME
                 --ref REF | --pypi PKG==VER` polls until it knows, then says it once (list|status|log|cancel)
   usage         Per-turn token usage for this project (--by role|cycle|model|kind, --json)
+  context       Each agent's current session, read from its own log: context size, tokens by
+                model, Codex limits, skills and subagents used (--all [N], --skills, --json)
   report        What a phase took: rounds, bounces, gate and turn time, usage coverage (--phase P, --json)
   bench         Review bench: replay recorded rounds at reviewer cells (select | run [--yes] | table)
   rollback      Print (or with --yes run) the revert recipe for a given version
@@ -489,6 +491,7 @@ READ_ONLY_COMMANDS: dict[str, "callable"] = {
     "hub": _sub_in("list"),
     "registry": _sub_in("list"),
     "usage": lambda rest: True,
+    "context": lambda rest: True,          # Phase 81: reads the agents' session logs, writes nothing
     "contract": lambda rest: True,
     "tail": lambda rest: True,
     "hook": lambda rest: True,
@@ -527,9 +530,54 @@ def _read_only_summary() -> list[tuple[str, tuple[str, ...] | None]]:
     return [("cycle", ("status", "rounds")), ("state", ("diagnose",)), ("gate", ("status", "list")),
             ("panel", ("status", "lenses", "list")), ("roadmap", ("queue", "phases", "check", "graph", "ready", "board")),
             ("interject --list", None), ("brief", None), ("hub list", None),
-            ("registry list", None), ("usage", None), ("contract", None), ("tail", None), ("hook", None),
+            ("registry list", None), ("usage", None), ("context", None), ("contract", None), ("tail", None), ("hook", None),
             ("doctor", None), ("report", None), ("watch", ("status", "log")), ("orders [--json]", None),
             ("config keys", None), ("config set … --preview", None), ("job", ("list", "status", "log"))]
+
+
+def context_command(argv: list[str]) -> int:
+    """`tagteam context`: the agents' current sessions, read from their own logs (Phase 81)."""
+    import json as _json
+
+    from tagteam import agentlogs
+    from tagteam.config import get_agent_names, read_config
+    from tagteam.state import _resolve_project_root
+
+    usage = "usage: tagteam context [--all [N]] [--skills] [--json]"
+    limit, show_all, skills, as_json = 1, False, False, False
+    args = list(argv)
+    while args:
+        arg = args.pop(0)
+        if arg in ("-h", "--help", "help"):
+            print(usage)
+            print("Reads this project's Claude Code and Codex session logs under your home "
+                  "directory. Writes nothing.")
+            return 0
+        if arg == "--json":
+            as_json = True
+        elif arg == "--skills":
+            skills = True
+        elif arg == "--all":
+            show_all, limit = True, 5
+            if args and args[0].isdigit():
+                limit = max(1, int(args.pop(0)))
+        else:
+            print(f"unknown argument: {arg}\n{usage}", file=sys.stderr)
+            return 2
+
+    root = Path(_resolve_project_root())
+    roles = {}
+    try:
+        lead, reviewer = get_agent_names(read_config(root / "tagteam.yaml") or {})
+        roles = {"lead": lead, "reviewer": reviewer}
+    except Exception:
+        pass                      # labels fall back to the provider name
+    result = agentlogs.summary(root, limit=limit, include_headless=show_all)
+    if as_json:
+        print(_json.dumps(result, indent=2))
+    else:
+        print(agentlogs.render(result, roles, skills=skills, all_lines=show_all))
+    return 0
 
 
 def main() -> int:
@@ -622,6 +670,8 @@ def _dispatch() -> int:
         from tagteam.usage import usage_command
 
         return usage_command(sys.argv[2:])
+    if command == "context":
+        return context_command(sys.argv[2:])
     if command == "report":
         from tagteam.report import report_command
 
