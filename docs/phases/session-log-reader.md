@@ -3,7 +3,7 @@
 ## Status
 - [x] Planning
 - [x] Implementation
-- [ ] Implementation Review
+- [x] Implementation Review
 - [ ] Complete
 
 ## Summary
@@ -325,3 +325,36 @@ labelled as constructed.
   cheap at 35 files; not measured at thousands.
 - **The command name.** `tagteam context` is the lead's call (it shows more than context;
   `tagteam session` is taken by terminal management).
+
+## Closeout
+Implemented as planned, with the reviewer's additions from both cycles: the walk is anchored at
+`home` and goes by descriptor, with no path-based fallback where the platform cannot do it; a
+log over the byte ceiling is reported as partial; Codex accounting is pinned by exact numbers;
+membership is confirmed on the log actually read; no candidate cutoff.
+
+- `tagteam/agentlogs.py` (new), `tagteam/cli.py` (`context_command`, help, read-only allowlist).
+- `tests/test_agentlogs.py`: 70 tests. `tests/fixtures/agentlogs/`: `reduce.py`, one captured
+  Claude session with two subagent logs, two captured Codex rollouts.
+- `README.md`, `CLAUDE.md`.
+
+Verification:
+- Gate at `9cff0bc`: 2,807 passed, 7 skipped.
+- On this repo's three real Claude sessions (36, 19 and 205 requests) the request count and the
+  four token totals equal an independent count of distinct `requestId`s.
+- `tagteam context --all 5` over those logs (the largest 4.8 MB): 0.10 s.
+- Mutation check before the first submission: six rules broken one at a time, each failed tests.
+  The 11 review regressions all fail against the first submission's reader.
+- Not verified: Windows (the no-capability branch is simulated); Linux outside CI; a live
+  `claude -p` run in a real project and what `codex exec` logs; scan time in a Claude project
+  directory with many large logs (reviewer's note at approval).
+
+### Cycle report
+```
+Phase report: session-log-reader - plan approved r3 · impl approved r2
+  plan   3 rounds · 2 change requests · 0 bounces
+  impl   2 rounds · 1 change request · 0 bounces · gate 2 runs, 12m 40s
+  time   start→approve 32m 45s · implementation before first submit 12m 35s
+         lead 4m 38s (3 spans, 2 unknown) · reviewer 2m 52s (5 spans) · gate 12m 41s (2 spans)  (elapsed; includes relay wait)
+  usage  no usage rows stored under this phase
+  turns  matched 0 of 10 · no token data 0 · unmatched 8 · unknown 2
+```

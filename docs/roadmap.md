@@ -14,7 +14,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 - **Depends on:** Phase 81
 
 ### Phase 81: Session log reader: tokens, context, skills (session-log-reader)
-- **Status:** Planning. See `docs/phases/session-log-reader.md`.
+- **Status:** Implementation approved (2026-12-04): plan round 3, impl round 2; gate: 2,807 passed, 7 skipped at `9cff0bc`. Not merged. See `docs/phases/session-log-reader.md`.
 - **Description:** Token usage is recorded only for headless turns, and the real workflow is interactive tabs, so most work shows nothing; nothing shows context fill or which skills an agent used. Both agents already write this to their own session logs (`~/.claude/projects/`, `~/.codex/sessions/`). Add `tagteam/agentlogs.py`, a read-only reader for those logs, and `tagteam context`, which prints per agent the current session's context size, token totals by model, Codex limits, and skills and subagents available, used and never used. Writes nothing, returns no prompt or message text, and reports "unknown" for anything the log does not carry (Claude's window size, so no Claude percentage). The idea comes from the RTK dashboard; no RTK code or proxy is used. This is the transcript-reading phase that Phase 55 set aside.
 
 ### Phase 80: The turn slot marker is replaced atomically (atomic-turn-slot-marker)
