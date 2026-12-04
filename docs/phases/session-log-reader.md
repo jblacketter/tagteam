@@ -1,8 +1,8 @@
 # Phase 81: Session log reader (tokens, context, skills)
 
 ## Status
-- [ ] Planning
-- [ ] Implementation
+- [x] Planning
+- [x] Implementation
 - [ ] Implementation Review
 - [ ] Complete
 
@@ -61,7 +61,9 @@ Pure functions, standard library only, no other tagteam imports except `safe_rea
 - `claude_sessions(project_root, home=None)` and `codex_sessions(project_root, home=None)`:
   the session logs that belong to this project, newest first, as small records (path, session
   id, started, last activity, size).
-- `read_claude(path)` and `read_codex(path)`: one summary dict per session log.
+- `read_claude(session)` and `read_codex(session)`: one summary dict per session log. They take
+  a record from the functions above, not a path string, because every open is relative to a
+  verified directory (see Technical approach).
 - `summary(project_root, home=None, limit=1)`: what the CLI and Phase 82 call. `home` exists so
   tests never touch the real home directory.
 
@@ -207,10 +209,10 @@ labelled as constructed.
     later open: the descriptor still names the directory that was verified.
   - A symlink or non-directory at any level ends that branch with a note and is never followed.
     A symlinked `.claude` or `.codex` means that provider reports no sessions, with the note.
-  - Where the platform lacks `dir_fd` opens or `O_NOFOLLOW` (`os.open in os.supports_dir_fd`
-    is false: Windows), the reader falls back to the `lstat`-chain check `safe_read` uses,
-    from `home` down, and the summary carries a note that the walk was not descriptor-anchored.
-    The descriptor walk is what the criteria test, on macOS and Linux.
+  - Where the platform lacks `dir_fd` opens or `O_NOFOLLOW` (`anchored()` is false: Windows),
+    **no log is discovered or opened**: each provider reports no sessions with a note, exit 0.
+    There is no path-based fallback, because it cannot keep the parent-replacement guarantee
+    (reviewer's ruling, plan round 3). Criterion 14 covers this branch.
 - **A log over the byte ceiling is reported as partial, never as current.** The reader reads up
   to the ceiling (a `max_bytes` argument, 64 MB by default, so tests can lower it) and sets
   `partial`. In a partial summary every "latest" value is `None` with a note: `context`,
@@ -290,6 +292,9 @@ labelled as constructed.
     the running total as context each gives a different answer. A falling total gives
     `models: None` and a note.
 
+14. Without the descriptor capability (simulated), no directory and no log is opened, both
+    providers report no sessions with a note, and the command exits 0.
+
 ## Risks and open questions for the reviewer
 - **Format drift is the main risk.** The fields were verified on one machine on one day. The
   design answer is criterion 7 plus "unknown, never a guess". Printing the Claude Code / Codex
@@ -297,10 +302,14 @@ labelled as constructed.
 - **Codex also writes `token_usage_record` lines** (with `model`, `turn_token_usage`,
   `thread_token_usage`). Seen on 2026-12-04, not studied. The reader does not use them;
   `token_count` plus `turn_context` is enough for criterion 13.
-- **Headless sessions also write logs.** A panel lens or briefer run in this project may be the
-  most recently modified Claude session. Claude lines carry an `entrypoint` field; the values
-  seen for headless versus interactive runs are not yet verified. If they differ reliably,
-  "current" should prefer the interactive session. To settle in implementation, with evidence.
+- **Headless sessions also write logs.** Settled in implementation: across the 76 Claude project
+  directories on this machine (2026-12-04) `entrypoint` is `cli` (71,907 lines), `claude-desktop`,
+  `claude-vscode` or `sdk-cli` (195 lines). Every `sdk-cli` session is in a pytest temp project
+  of the launchpad test that starts `claude -p`, so `sdk-cli` is taken to mean headless.
+  "Current" prefers a session that is not `sdk-cli` and falls back to a headless one, with a
+  note, when nothing else exists; `--all` lists both and tags the headless ones. Not verified:
+  a live `claude -p` run in a real project, and what `codex exec` writes (no such Codex log
+  exists here; the newest matching Codex session is used).
 - **Codex scan cost.** Reading the first line of every rollout in 14 days of directories is
   cheap at 35 files; not measured at thousands.
 - **The command name.** `tagteam context` is the lead's call (it shows more than context;
