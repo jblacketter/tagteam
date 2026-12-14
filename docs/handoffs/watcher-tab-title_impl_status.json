@@ -1,0 +1,16 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 1,
+  "phase": "watcher-tab-title",
+  "type": "impl",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-14",
+  "baseline": {
+    "sha": "057f3cd534c6294a55e329d5c262c45ce82aef33",
+    "dirty_paths": [],
+    "captured_at": "2026-12-14T19:22:12.554554+00:00",
+    "source": "impl-init-fallback"
+  }
+}

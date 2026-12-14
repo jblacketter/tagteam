@@ -248,7 +248,7 @@ def _create_role_windows(abs_dir: str, was_running: bool) -> dict[str, int] | No
         if len(new) != 1:
             _close_windows(created + new)
             print(f"Error creating Terminal.app session: expected one new window"
-                  f" for the {_ROLE_TITLES[role]}, saw {len(new)} (ids {new})")
+                  f" for the {role}, saw {len(new)} (ids {new})")
             return None
         windows[role] = new[0]
         created.append(new[0])
