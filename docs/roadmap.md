@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 83: The watcher tab is titled "The Watcher" (watcher-tab-title)
+- **Status:** In review. See `docs/phases/watcher-tab-title.md`.
+- **Description:** The iTerm2 watcher tab reads `cd (python)`: the shell retitles the tab to the first word of the launch line, which has started with `cd` since Phase 76. Name the tab "The Watcher" and have the watcher's launch line set that title itself, so it holds while the watcher runs. Terminal.app's watcher window gets the same title.
+
 ### Phase 82: Cockpit session panel (cockpit-session-panel)
 - **Status:** Not started. Planned after Phase 81 lands; its plan is written then.
 - **Description:** Show Phase 81's data in the cockpit: per agent, the current session's context size, tokens, models, limits, and the skills and subagents available, used and never used. One read endpoint over `agentlogs.summary()` (not part of the stable read API at first), one panel, tested in real Chromium like the other cockpit slices. No new data and no writes.

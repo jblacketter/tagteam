@@ -99,8 +99,16 @@ def _ensure_iterm_ready() -> None:
     )
 
 
+WATCHER_TAB_TITLE = "The Watcher"
+# `set name` alone does not survive the launch: a shell that titles the tab
+# after the command it runs (oh-my-zsh does) renames it to the line's first
+# word, "cd". The launch line therefore sets the title itself (OSC 1), after
+# the shell's own retitle and for as long as the watcher runs.
+_WATCHER_TITLE_CMD = f"printf '\\033]1;{WATCHER_TAB_TITLE}\\007' && "
+
+
 def create_session(project_dir: str, launch: bool = False) -> bool:
-    """Create an iTerm2 window with 3 named tabs: Lead, Watcher, Reviewer.
+    """Create an iTerm2 window with 3 named tabs: Lead, The Watcher, Reviewer.
 
     Each tab cd's to project_dir. Session IDs are saved to
     .handoff-session.json for the watcher to discover.
@@ -173,7 +181,7 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
         '        set leadId to unique ID of current session of current tab\n'
         '        set watcherTab to (create tab with default profile)\n'
         '        tell current session of watcherTab\n'
-        '            set name to "Watcher"\n'
+        '            set name to "' + WATCHER_TAB_TITLE + '"\n'
         '            write text "cd ' + abs_dir + '"\n'
         '        end tell\n'
         '        set watcherId to unique ID of current session of watcherTab\n'
@@ -235,7 +243,7 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
         write_text_to_session(ids[2], cd_prefix + reviewer_cmd)
         # Start watcher last — agents need a moment to initialize
         watcher_cmd = _watcher_command(project_dir, "iterm2")
-        write_text_to_session(ids[1], cd_prefix + watcher_cmd)
+        write_text_to_session(ids[1], cd_prefix + _WATCHER_TITLE_CMD + watcher_cmd)
         # Auto-prime each agent once ITS prompt is visible. A fixed sleep
         # raced Claude Code's startup (MCP init etc.) and the prime was
         # silently discarded while the reviewer, which boots faster, got it.

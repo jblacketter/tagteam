@@ -153,7 +153,7 @@ def test_cold_launch_reuses_single_idle_launch_window(tmp_path, capsys):
     # exactly three windows exist — no untracked fourth
     assert sorted(fake.windows) == sorted(wids)
     assert fake.closed == []
-    assert fake.titles == {wids[0]: "Lead", wids[1]: "Watcher", wids[2]: "Reviewer"}
+    assert fake.titles == {wids[0]: "Lead", wids[1]: "The Watcher", wids[2]: "Reviewer"}
     assert "note:" not in capsys.readouterr().out
 
 
