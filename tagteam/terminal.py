@@ -51,7 +51,7 @@ _TERMINAL_APP_PATHS = (
 )
 
 _ROLES = ("lead", "watcher", "reviewer")
-_ROLE_TITLES = {"lead": "Lead", "watcher": "Watcher", "reviewer": "Reviewer"}
+_ROLE_TITLES = {"lead": "Lead", "watcher": "The Watcher", "reviewer": "Reviewer"}
 
 
 def _applescript_string(text: str) -> str:

@@ -200,7 +200,17 @@ class TestCreateSessionLaunch:
         assert calls[1] == call("reviewer-id", cd + 'codex --approval-mode "full-auto"')
         # Watcher
         from tagteam.session import _watcher_command
-        assert calls[2] == call("watcher-id", cd + _watcher_command(str(tmp_path), "iterm2"))
+        # The launch line names the tab itself: the shell retitles a tab to
+        # the command it runs, which would leave it called "cd".
+        assert calls[2] == call(
+            "watcher-id",
+            cd + "printf '\\033]1;The Watcher\\007' && "
+            + _watcher_command(str(tmp_path), "iterm2"),
+        )
+        assert any(
+            'set name to "The Watcher"' in c.args[0]
+            for c in mock_osascript.call_args_list
+        )
         # Auto-prime messages sent to lead and reviewer
         from tagteam.session import PRIME_MESSAGE
         assert calls[3] == call("lead-id", PRIME_MESSAGE)
