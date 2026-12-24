@@ -1062,6 +1062,7 @@
     document.querySelectorAll('.tab').forEach(function (t) { t.classList.toggle('active', t.dataset.tab === name); });
     document.querySelectorAll('.panel').forEach(function (p) { p.classList.toggle('active', p.id === 'panel-' + name); });
     if (name === 'usage' && !usageLoaded) loadUsage();
+    if (name === 'usage') loadSessions();
     if (name === 'now' && !notesLoaded) loadNotes();
     if (name === 'rules' && !RULES.loaded) loadRules();
     if (name === 'roadmap') loadRoadmap();
@@ -1253,6 +1254,161 @@
   }
   $('btn-usage-refresh').addEventListener('click', function () { loadUsage(); });
 
+  // ---------- Phase 82: Sessions panel (text nodes only) ----------
+  // `GET /api/sessions`: what the agents' own logs say. A value the log does not give is
+  // `null` in the payload and "unknown" here, never 0; a partial log's counts read "at least".
+  var SESS = { busy: false, data: null, open: {} };
+  function sessNum(v) {
+    if (typeof v !== 'number') return '?';
+    if (v < 10000) return v.toLocaleString();
+    var k = v < 999950;
+    return (k ? v / 1000 : v / 1e6).toFixed(1).replace(/\.0$/, '') + (k ? 'k' : 'M');
+  }
+  function sessTime(ts) {      // the clock today, the day too otherwise; the browser's zone
+    var d = new Date(ts || NaN);
+    if (isNaN(d.getTime())) return 'unknown';
+    var clock = { hour: 'numeric', minute: '2-digit' };
+    if (d.toDateString() === new Date().toDateString()) return d.toLocaleTimeString(undefined, clock);
+    return d.toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  }
+  function sessPlural(n, word) { return sessNum(n) + ' ' + word + (n === 1 ? '' : 's'); }
+  function sessCounts(used) {  // {name: n} → "name n, name n", most used first
+    return Object.keys(used).sort(function (a, b) { return used[b] - used[a] || (a < b ? -1 : 1); })
+      .map(function (k) { return k + ' ' + sessNum(used[k]); }).join(', ');
+  }
+  function sessTokens(t, provider) {
+    if (provider === 'codex') return sessNum(t.input + t.cache_read) + ' in (' + sessNum(t.cache_read) + ' cached), ' + sessNum(t.output) + ' out';
+    return sessNum(t.input) + ' in, ' + sessNum(t.output) + ' out, ' + sessNum(t.cache_read) + ' cache read, ' + sessNum(t.cache_write) + ' cache write';
+  }
+  function sessLimit(l) {
+    var m = l.window_minutes;
+    var name = m === 300 ? '5-hour' : m === 10080 ? 'weekly' : !m ? (l.name || 'limit') : m % 60 ? m + '-minute' : (m / 60) + '-hour';
+    var text = name + ' ' + (l.used_percent == null ? 'use unknown' : Math.round(l.used_percent) + '% used');
+    if (!l.resets_at) return text;
+    // the figure is as old as the log: after the reset it no longer describes the window
+    return text + (new Date(l.resets_at) < new Date() ? ' before its reset at ' : ', resets ') + sessTime(l.resets_at);
+  }
+  function sessFold(key, cls, title) {   // a disclosure whose open state outlives a refresh
+    var d = el('details', cls); d.dataset.key = key; d.open = !!SESS.open[key];
+    d.appendChild(el('summary', null, title));
+    return d;
+  }
+  function sessDetail(s, key) {
+    var box = el('div', 'sess-detail'), least = s.partial ? 'at least ' : '';
+    function row(name, text, cls) {
+      var r = el('div', 'sess-row' + (cls ? ' ' + cls : '')), v = el('div', 'sess-v', text);
+      r.dataset.row = name.toLowerCase(); r.appendChild(el('div', 'sess-k', name)); r.appendChild(v); box.appendChild(r);
+      return v;
+    }
+    if (s.partial) {
+      box.appendChild(el('div', 'sess-partial', 'Partial log: only the first ' + Math.round(s.partial.bytes_read / 1048576) + ' of '
+        + Math.round(s.partial.bytes_total / 1048576) + ' MB was read. Counts are "at least"; the latest values are unknown.'));
+    }
+    var c = s.context, v;
+    if (!c) row('Context', 'unknown', 'main');
+    else {
+      v = row('Context', c.tokens.toLocaleString() + (c.window ? ' of ' + c.window.toLocaleString() : ' tokens') + (c.percent != null ? ' (' + Math.round(c.percent) + '%)' : ''), 'main');
+      if (c.percent != null) {
+        var bar = el('div', 'sess-bar'), fill = el('span');
+        bar.setAttribute('role', 'meter'); bar.setAttribute('aria-label', 'context used');
+        bar.setAttribute('aria-valuemin', '0'); bar.setAttribute('aria-valuemax', '100'); bar.setAttribute('aria-valuenow', String(Math.min(100, c.percent)));
+        fill.style.width = Math.min(100, c.percent) + '%';
+        bar.appendChild(fill); v.appendChild(bar);
+      } else v.appendChild(el('div', 'sess-why', 'window size not in the log'));
+    }
+    if (s.compactions) row('Compactions', least + sessNum(s.compactions));
+    row('Tokens', s.totals ? least + sessPlural(s.totals.requests, 'request') + ' · ' + sessTokens(s.totals, s.provider)
+                           : 'unknown: no token counts in ' + (s.partial ? 'the part that was read' : 'this log'));
+    row('Models', s.models ? least + sessCounts(Object.keys(s.models).reduce(function (o, m) { o[m] = s.models[m].requests; return o; }, {})) : 'unknown');
+    if (s.limits && s.limits.length) row('Limits', s.limits.map(sessLimit).join('; '));
+    else if (s.provider === 'codex') row('Limits', 'unknown');
+    var none = s.partial ? 'none called in the part that was read' : 'none called';
+    var k = s.skills;
+    if (k) {
+      var called = Object.keys(k.used).length;
+      v = row('Skills', (k.available ? sessNum(k.available.length) + ' available' : 'available unknown') + ' · '
+        + (called ? least + called + ' called (' + sessCounts(k.used) + ')' : none));
+      if (k.never_used && k.never_used.length) {
+        var f = sessFold(key + '/skills', 'sess-fold', sessNum(k.never_used.length) + ' not called in this session');
+        f.appendChild(el('div', 'sess-names', k.never_used.join(', '))); v.appendChild(f);
+      }
+    } else if (s.provider === 'claude') row('Skills', 'unknown');
+    var a = s.subagents;
+    if (a) {
+      v = row('Subagents', Object.keys(a.used).length ? least + sessCounts(a.used) : none);
+      // a subagent's log is its own file: it can be cut while the main log is whole, and the other way round
+      if (a.totals) v.appendChild(el('div', 'sess-why', (a.partial ? 'at least ' : '') + sessTokens(a.totals, 'claude') + ', apart from the main thread'));
+    } else if (s.provider === 'claude') row('Subagents', 'unknown');
+    var notes = (s.notes || []).slice();
+    if (s.unparsed_lines) notes.push(sessPlural(s.unparsed_lines, 'line') + ' could not be read');
+    if (notes.length) {
+      var n = sessFold(key + '/notes', 'sess-fold', sessPlural(notes.length, 'note') + ' from the reader');
+      notes.forEach(function (t) { n.appendChild(el('div', 'sess-names', t)); });
+      box.appendChild(n);
+    }
+    return box;
+  }
+  function sessId(s) { return (s.session_id || 'unknown').slice(0, 8); }
+  function sessCard(a) {
+    var card = el('section', 'sess-card'); card.dataset.provider = a.provider;
+    var h = el('h4', null, a.provider + (a.role ? ' · ' + a.role : ''));
+    if (a.role) h.title = 'the role tagteam.yaml gives this agent; a log does not say which role a session ran as';
+    card.appendChild(h);
+    var list = a.sessions || [], agentNotes = a.notes || [];
+    function keyOf(s) { return a.provider + '/' + (s.session_id || s.started_at || 'unknown'); }
+    if (!list.length) {
+      card.appendChild(el('div', 'sess-none', 'No session log found for this project.'));
+      card.appendChild(el('div', 'sess-why', 'Looked in ' + a.looked_in));
+    } else {
+      var s = list[0], head = el('div', 'sess-head', sessId(s) + (s.headless ? ' · headless' : '') + ' · active ' + sessTime(s.last_activity_at));
+      head.title = s.session_id || '';
+      card.appendChild(head); card.appendChild(sessDetail(s, keyOf(s)));
+    }
+    agentNotes.forEach(function (t) { card.appendChild(el('div', 'sess-why', t)); });
+    if (list.length > 1) {
+      var more = sessFold(a.provider + '/earlier', 'sess-fold sess-earlier', sessPlural(list.length - 1, 'earlier session'));
+      list.slice(1).forEach(function (e) {
+        var least = e.partial ? 'at least ' : '';
+        var f = sessFold(keyOf(e), 'sess-fold sess-old', sessId(e) + (e.headless ? ' · headless' : '') + ' · active ' + sessTime(e.last_activity_at)
+          + ' · context ' + (e.context ? sessNum(e.context.tokens) : 'unknown') + ' · ' + (e.totals ? least + sessPlural(e.totals.requests, 'request') : 'requests unknown'));
+        f.appendChild(sessDetail(e, keyOf(e))); more.appendChild(f);
+      });
+      card.appendChild(more);
+    }
+    return card;
+  }
+  function renderSessions(data) {
+    var box = $('sessions-cards'), focused = null;
+    box.querySelectorAll('details[data-key]').forEach(function (d) {
+      SESS.open[d.dataset.key] = d.open;
+      if (d.firstChild === document.activeElement) focused = d.dataset.key;
+    });
+    var cards = data.agents.map(sessCard);     // built first: if one throws, the page keeps what it shows
+    box.textContent = '';
+    cards.forEach(function (c) { box.appendChild(c); });
+    if (focused) box.querySelectorAll('details[data-key]').forEach(function (d) { if (d.dataset.key === focused) d.firstChild.focus({ preventScroll: true }); });
+    $('sessions-read').textContent = 'read ' + sessTime(data.read_at);
+  }
+  function loadSessions() {
+    if (SESS.busy) return Promise.resolve();   // one read at a time; a pass that arrives meanwhile is dropped
+    SESS.busy = true;
+    var err = $('sessions-error');
+    return getJSON('/api/sessions').then(function (r) {
+      if (!r.ok) throw new Error((r.body && r.body.error) || 'status ' + r.status);
+      renderSessions(r.body);
+      SESS.data = r.body;
+      err.classList.add('hidden');
+    }).catch(function (e) {
+      err.textContent = 'Could not read the session logs (' + ((e && e.message) || e) + ').'
+        + (SESS.data ? ' Showing what was read at ' + sessTime(SESS.data.read_at) + '.' : '');
+      err.classList.remove('hidden');
+      if (!SESS.data) $('sessions-cards').textContent = '';
+    }).then(function () { SESS.busy = false; });
+  }
+  function refreshSessions() { if (activeTab() === 'usage') loadSessions(); }
+  $('btn-sessions-refresh').addEventListener('click', function () { loadSessions(); });
+  // ---------- end Phase 82 ----------
+
   // ---------- Notes ----------
   function loadNotes() {
     var st = (NOW && NOW.state) || {};
@@ -1308,6 +1464,7 @@
         ps.push(loadJobs());                            // Phase 72: the Jobs strip (file-only, cheap)
         if (t === 'now' || notesLoaded) ps.push(loadNotes());
         if (t === 'usage' && usageLoaded) ps.push(loadUsage());
+        refreshSessions();                              // Phase 82: not in `ps`, so a slow log delays nothing else
         if (t === 'rules' && RULES.loaded) ps.push(loadRules());
         if (t === 'history' && $('history-diff').open && diffLoaded && reason !== 'tick') ps.push(loadDiff());
         if (t === 'roadmap' && ROADMAP.loaded) ps.push(loadRoadmap());

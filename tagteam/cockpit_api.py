@@ -700,6 +700,42 @@ def usage_payload(project_dir: str | Path, phase: str | None = None,
 
 
 # ---------------------------------------------------------------------------
+# /api/sessions (Phase 82)
+# ---------------------------------------------------------------------------
+
+SESSIONS_LIMIT = 5       # per provider, like `tagteam context --all`
+
+
+def sessions_payload(project_dir: str | Path) -> dict:
+    """The agents' newest sessions, from their own logs (`agentlogs.summary`), one entry per agent.
+
+    Headless sessions are included: a cockpit conversation is one. A log does not say which
+    role it ran as, so `role` is how tagteam.yaml configures the agent, never a claim about a
+    session. Reads files only: no database, nothing created.
+    """
+    from tagteam import agentlogs
+    from tagteam.config import get_agent_names, read_config
+    root = Path(project_dir)
+    roles: dict = {}
+    try:
+        lead, reviewer = get_agent_names(read_config(root / "tagteam.yaml") or {})
+        roles = {"lead": lead, "reviewer": reviewer}
+    except Exception:
+        pass                      # no usable config: the cards carry no role
+    found = agentlogs.summary(root, limit=SESSIONS_LIMIT, include_headless=True)
+    agents = []
+    for provider, got in found.items():
+        for s in got["sessions"]:
+            # Codex's log has no entrypoint, so there it stays unknown
+            entry = s.get("entrypoint")
+            s["headless"] = None if entry is None else entry in agentlogs.HEADLESS_ENTRYPOINTS
+        agents.append({"provider": provider, "role": agentlogs.role_of(provider, roles), **got})
+    order = {"lead": 0, "reviewer": 1}
+    agents.sort(key=lambda a: order.get(a["role"], 2))
+    return {"read_at": _now_iso(), "agents": agents}
+
+
+# ---------------------------------------------------------------------------
 # /api/scope-diff
 # ---------------------------------------------------------------------------
 

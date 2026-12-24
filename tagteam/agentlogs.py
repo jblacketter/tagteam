@@ -800,11 +800,17 @@ def _limit_name(minutes):
     return f"{minutes // 60}-hour" if minutes % 60 == 0 else f"{minutes}-minute"
 
 
-def _label(provider, roles):
-    """'claude (lead)'; the provider alone when both roles use it or neither does."""
+def role_of(provider, roles):
+    """The one role configured for this provider; None when both roles use it or neither does."""
     mine = [role for role, name in (roles or {}).items()
             if isinstance(name, str) and provider in name.lower()]
-    return f"{provider} ({mine[0]})" if len(mine) == 1 else provider
+    return mine[0] if len(mine) == 1 else None
+
+
+def _label(provider, roles):
+    """'claude (lead)'; the provider alone when it has no single role."""
+    role = role_of(provider, roles)
+    return f"{provider} ({role})" if role else provider
 
 
 def _tokens_line(totals, provider, least):
