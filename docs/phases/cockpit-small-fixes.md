@@ -3,8 +3,8 @@
 ## Status
 - [x] Planning: approved round 1 (2026-12-24)
 - [x] Implementation
-- [ ] Implementation Review
-- [ ] Complete
+- [x] Implementation Review: approved round 2 (2026-12-24); gate: 3,041 passed, 7 skipped at `62d88f8`
+- [x] Complete
 
 ## Summary
 Two known gaps, asked for by the arbiter on 2026-12-24, before the ideas from the cockpit research:
