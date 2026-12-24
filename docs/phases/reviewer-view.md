@@ -223,3 +223,7 @@ One phase; the server derivation is reviewed first. An attempt with a missing ti
 - A failed `/api/rounds` also leaves the Rounds tab's list as it was, instead of emptying it.
 - "No captured log" says "in the newest 50 turns" when the activity list is cut there.
 - `applyBlockPolicy()` had only the reviewer lane as a user and is gone, with the round-verdict cache.
+- From implementation review round 1: a cycle with no record at all is "missing", not "empty", when the handoff
+  state shows it was written to (`_record_expected`), and the page never lets an empty answer replace rounds it
+  has shown. The Rounds list is cleared when the cycle changes, not when the next answer arrives. The bounce-cap
+  entry's counts are read from its second line, where the gate writes them.

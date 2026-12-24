@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from types import SimpleNamespace
 
 import pytest
 
@@ -168,8 +169,18 @@ class TestGate:
             == ("passed", "tests skipped (--skip-tests)", None)
         assert gate("GATE: BOUNCE | tests FAILED (2 failed, 90 passed, exit 1, 9s)" + head, "GATE_BOUNCE") \
             == ("failed", "2 failed, 90 passed", "2d5c8d9", False)
-        assert gate("GATE: checks failed but bounce cap (2) reached. GATE: PASS-WITH-FINDINGS | tests FAILED (exit 1, 9s)")[0] == "allowed"
         assert gate("GATE: something new")[0] == "unknown"
+
+    @pytest.mark.parametrize("prior, outcome", [(0, "failed"), (9, "allowed")])
+    def test_failures_as_the_gate_writes_them(self, prior, outcome):
+        """`gatekeeper.decide` puts the bounce-cap notice on a line of its own, above the results."""
+        from tagteam import gatekeeper
+        spec = SimpleNamespace(max_bounces=2)
+        checks = [{"id": "scope", "status": "ok", "summary": "scope 3 paths", "detail": ""},
+                  {"id": "tests", "status": "fail", "summary": "tests FAILED (2 failed, 90 passed, exit 1, 9s)",
+                   "detail": "--- tests ---\n40 passed | tests ok (1 passed)\nchecked: HEAD aaaaaaa"}]
+        said = gatekeeper.decide({"checks": checks, "head": "2d5c8d9"}, spec, prior)
+        assert gate(said["content"], said["action"]) == (outcome, "2 failed, 90 passed", "2d5c8d9", False)
 
     def test_the_two_recorded_gates_that_could_not_complete(self, real):
         for name, n in (("reviewer-context-parity_impl", 1), ("safe-framework-migration_impl", 4)):
@@ -255,6 +266,45 @@ class TestIncomplete:
         assert record([rnd(1, SUBMIT, bounce)], ready_for="lead")["complete"] is True
         passed = entry("gatekeeper", "GATE_PASS", 1, "GATE: PASS | tests ok (1s)")
         assert record([rnd(1, SUBMIT, passed, entry("lead", "AMEND", 2))])["complete"] is True
+
+    def test_a_cycle_that_is_gone_is_not_a_new_one(self, project):  # noqa: F811
+        """After a cycle write the state says a record exists; before the first one it is a `start` command."""
+        def problems():
+            return capi.rounds_payload(project, "feat-x", "plan")["record"]["problems"]
+        for action in ("SUBMIT_FOR_REVIEW", "REQUEST_CHANGES", "NEED_HUMAN", "ESCALATE", "APPROVE"):
+            if action == "SUBMIT_FOR_REVIEW":
+                _init_cycle(project)
+            else:
+                _status(project, state="in-progress", ready_for="reviewer")
+                cycle_mod.add_round("feat-x", "plan", "reviewer", action, 1, "words", str(project), updated_by="Codex")
+            kept = {p: p.read_text(encoding="utf-8") for p in (project / "docs" / "handoffs").glob("feat-x_plan_*")}
+            assert problems() == [], action
+            hidden = [(d, d.with_name(d.name + ".away")) for d in (project / ".tagteam").glob("tagteam.db*")]
+            for a, b in hidden:
+                a.rename(b)
+            for p in kept:
+                p.unlink()
+            assert problems() == ["the cycle's record is missing"], action
+            for d in (project / ".tagteam").glob("tagteam.db*"):
+                if not d.name.endswith(".away"):
+                    d.unlink()
+            for a, b in hidden:
+                b.rename(a)
+            for p, text in kept.items():
+                p.write_text(text, encoding="utf-8")
+            assert problems() == [], action
+
+    @pytest.mark.parametrize("state", [
+        {"phase": "feat-x", "type": "impl", "round": 2, "turn": "lead", "status": "ready", "command": "/tagteam:handoff start feat-x impl"},
+        {"phase": "other", "type": "impl", "round": 1, "turn": "reviewer", "status": "ready"}, None])
+    def test_a_cycle_not_opened_yet_is_empty_and_whole(self, tmp_path, state):
+        if state:
+            (tmp_path / "handoff-state.json").write_text(json.dumps(state), encoding="utf-8")
+        assert capi.rounds_payload(tmp_path, "feat-x", "impl")["record"]["complete"] is True
+
+    def test_rounds_without_their_status(self, project):  # noqa: F811
+        _init_cycle(project)
+        assert capi.review_record([rnd(1, SUBMIT)], None)["problems"] == ["the cycle's status is missing"]
 
     def test_a_state_the_table_does_not_know_is_not_judged(self):
         assert record([rnd(1, SUBMIT)], "aborted", None)["complete"] is True
@@ -617,6 +667,40 @@ class TestNothingIsErased:
                  "rec([review(1, [ev('decision', 'APPROVE', 5, 'ok')])], 'approved', null)")
         assert r["cards"] == 0 and r["empty"] == "No reviews yet for other · plan." and r["warning"] == ""
         assert r["after"] == "The review record could not be read."
+
+    def test_an_empty_answer_does_not_replace_a_known_review(self, page):
+        """The server found no cycle at all (its files gone): an empty, complete record."""
+        r = page("""var gone = rec([], null, null, { cycle: { round: null, state: null, ready_for: null } }), feed = $('feed-list').children.length; RESULT.out = [];
+                    for (var a of [gone, gone, GOOD]) { await refresh(a); RESULT.out.push([word(1), warning(), text($('reviewer-empty')), $('feed-list').children.length === feed && feed > 0]); }""",
+                 "GOOD = rec([review(1, [ev('decision', 'APPROVE', 5, 'ok')])], 'approved', null)")
+        for shown in r["out"][:2]:
+            assert shown[0] == "Approved" and shown[1].startswith("Could not refresh. This is the record as read at ") and shown[2:] == ["", True]
+        assert r["out"][2] == ["Approved", "", "", True]
+
+    def test_nothing_where_a_record_is_expected(self, page):
+        gone = "rec([], null, null, { complete: false, problems: ['the cycle\\'s record is missing'], cycle: { round: null, state: null, ready_for: null } })"
+        r = page(f"""RESULT.first = [warning(), text($('reviewer-empty'))]; await refresh(rec([review(1, [])])); RESULT.back = [word(1), warning()];
+                    await refresh({gone}); RESULT.lost = [word(1), warning().slice(0, 18)];""", gone)
+        assert r["first"] == ["The review record could not be read.", ""]
+        assert r["back"] == ["Waiting for review", ""] and r["lost"] == ["Waiting for review", "Could not refresh."]
+
+    @pytest.mark.parametrize("trouble", ["ANSWER = { reject: true };", "BRIEFS = new Promise(function () {}); ANSWER = rec([review(1, [ev('decision', 'REQUEST_CHANGES', 9, 'new')])], 'in-progress', 'lead');",
+                                         "ANSWER = { status: 500 };", "BRIEFS = { then: function (f, no) { return Promise.reject(new TypeError('no')).then(f, no); } }; ANSWER = rec([review(1, [])]);"])
+    def test_history_never_shows_another_cycles_entries(self, page, trouble):
+        r = page(f"""RESULT.before = $('feed-list').textContent.indexOf('the old approval') >= 0; cycle('other', 'plan', 'in-progress', 'reviewer'); {trouble} await refresh();
+                    $('tab-history').click(); RESULT.list = $('feed-list').textContent; RESULT.title = $('feed-title').textContent; RESULT.meta = $('feed-meta').textContent; RESULT.empty = text($('feed-empty'));
+                    var link = lane().querySelector('.rv-links .link-btn'); if (link) {{ link.click(); await wait(); }} RESULT.opened = document.activeElement.dataset.entry || null; RESULT.errors2 = ERRORS;
+                    BRIEFS = null; cycle('feat', 'impl', 'approved', null); await refresh(GOOD);""",
+                 "GOOD = rec([review(1, [ev('decision', 'APPROVE', 5, 'the old approval')])], 'approved', null)")
+        assert r["before"] is True and r["list"] == "" and r["meta"] == "" and r["opened"] is None
+        assert "other" in r["title"] and "feat" not in r["title"]
+        assert r["empty"] == ("Reading the rounds…" if "BRIEFS" in trouble else "The rounds could not be read.")
+
+    def test_going_back_to_a_cycle_lists_its_entries_again(self, page):
+        r = page("""var n = $('feed-list').children.length; cycle('other', 'plan', 'in-progress', 'reviewer'); await refresh({ status: 500 });
+                    cycle('feat', 'impl', 'approved', null); await refresh(GOOD); RESULT.same = n > 0 && $('feed-list').children.length === n;""",
+                 "GOOD = rec([review(1, [ev('decision', 'APPROVE', 5, 'ok')])], 'approved', null)")
+        assert r["same"] is True
 
     def test_an_older_answer_does_not_replace_a_newer_one(self, page):
         """A failed briefs request ends the refresh while its rounds request is still out."""

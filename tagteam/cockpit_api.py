@@ -549,7 +549,20 @@ def _read_cycle(project_dir: str, phase: str, ctype: str) -> tuple[list[dict], d
         status = read_status(phase, ctype, project_dir)
     except Exception:
         report["failed"] = True
+    report["expected"] = _record_expected(project_dir, phase, ctype)
     return rounds, status, report
+
+
+def _record_expected(project_dir: str, phase: str, ctype: str) -> bool:
+    """Does the handoff state say this cycle was written to? Every cycle write
+    leaves the standard turn command, the reviewer's turn or a result behind.
+    A phase whose cycle is not open yet is the lead's, with a `start` command."""
+    from tagteam.contract import STANDARD_TURN_COMMAND
+    from tagteam.state import read_state
+    st = read_state(project_dir) or {}
+    return (st.get("phase"), st.get("type")) == (phase, ctype) and (
+        st.get("turn") == "reviewer" or st.get("status") in ("done", "escalated")
+        or st.get("command") == STANDARD_TURN_COMMAND)
 
 
 # ---- Phase 92: the review record. One derivation of what a cycle's records MEAN for the reviewer
@@ -593,6 +606,12 @@ def review_record(rounds: list[dict], status: dict | None, report: dict | None =
         problems.append("the record could not be read")
     if skipped:
         problems.append(f"{skipped} line{'' if skipped == 1 else 's'} could not be read")
+    if not status and not report.get("failed"):
+        # (a markdown cycle has neither a status file nor entries)
+        if any(r.get("entries") for r in rounds):
+            problems.append("the cycle's status is missing")
+        elif not rounds and report.get("expected"):
+            problems.append("the cycle's record is missing")
     if isinstance(cycle_round, int) and not report.get("failed"):
         newest = max((r["round"] for r in reviews), default=0)
         last = next((r["last_action"] for r in reviews if r["round"] == cycle_round), None)
@@ -711,15 +730,17 @@ def _gate_result(e: dict, text: str) -> dict:
     line = text.split("\n", 1)[0].strip()
     if e.get("action") == "GATE_BOUNCE":
         outcome = "failed"
-    elif "could not complete" in text:
-        outcome = "incomplete"
     elif line.startswith("GATE: checks failed but bounce cap"):
         outcome = "allowed"
+    elif "could not complete" in text:
+        outcome = "incomplete"
     elif e.get("action") == "GATE_PASS" and line.startswith("GATE: PASS | "):
         outcome = "passed"
     else:
         outcome = "unknown"
-    part = next((p.strip() for p in line.split(" | ") if p.strip().startswith("tests ")), None)
+    # the bounce-cap notice has a line of its own; the results are on the next one (`gatekeeper.decide`)
+    results = text.split("\n", 2)[1] if outcome == "allowed" and "\n" in text else line
+    part = next((p.strip() for p in results.split(" | ") if p.strip().startswith("tests ")), None)
     counts = re.findall(r"\d+ (?:passed|failed|skipped|errors?|xfailed|xpassed)", part or "")
     commit = re.search(r"^checked: HEAD ([0-9a-f]{7,40})", text, re.M)
     return {"outcome": outcome, "tests": ", ".join(counts) or part, "commit": commit and commit.group(1),
