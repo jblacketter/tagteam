@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 87: The completion notice says what happened (completion-notice-wording)
+- **Status:** In review (implementation). See `docs/phases/completion-notice-wording.md`.
+- **Description:** When an implementation is approved, a terminal watcher types the standard "act on your turn" text to the lead, although no turn is due. The lead spends a turn finding that out. Say what happened instead; the approved-plan notice, which does ask for work, is unchanged.
+
 ### Phase 86: The watcher pidfile is replaced atomically (atomic-watcher-pidfile)
 - **Status:** ✅ Complete. Impl approved round 1 (2026-12-23); gate: 2,813 passed, 7 skipped at `81a75b6`. Merged (PR #75). Released in 3.14.18. Windows not exercised. See `docs/phases/atomic-watcher-pidfile.md`.
 - **Description:** `write_pidfile()` truncated `.tagteam/watcher.json` before writing it, while its readers take no lock. A write killed or failing half way left a file that does not parse and cost the previous record. Use Phase 80's atomic writer. Not seen failing; found by reading the code during Phase 80.
