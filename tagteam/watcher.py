@@ -1847,6 +1847,13 @@ def _refusal(holder: dict | None) -> str:
             "  Stop the other watcher first.")
 
 
+class _StopSignal(KeyboardInterrupt):
+    """What the SIGTERM handler raises: caught wherever Ctrl-C is. A subclass because CPython
+    up to 3.13 remembers a plain KeyboardInterrupt that left `exec(<str>)` (importing any
+    dataclass runs one, watchdog's included) and then exits by SIGINT, `-2` to a parent, even
+    though it was caught and cleaned up. The check is for that exact type."""
+
+
 def _install_sigterm_as_interrupt() -> None:
     """SIGTERM (`kill <pid>`, the cockpit's Stop, `serve` shutdown) runs the
     same cleanup as Ctrl-C: pidfile removed, lock released, an in-flight
@@ -1854,7 +1861,7 @@ def _install_sigterm_as_interrupt() -> None:
     import signal as _signal
 
     def _raise(*_a):
-        raise KeyboardInterrupt
+        raise _StopSignal
 
     try:
         _signal.signal(_signal.SIGTERM, _raise)

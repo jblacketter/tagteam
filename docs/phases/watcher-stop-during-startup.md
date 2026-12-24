@@ -161,3 +161,20 @@ failures (expected `-2`) are quoted in the impl submission.
       time   start→approve 17m 45s · implementation before first submit 2m 50s
 
 The gate's 7 skips include the two event-trigger tests (no watchdog in the project venv). The reviewer made the PR's CI run in the `.[event]` environment a condition of merge.
+
+## Follow-up, 2026-12-24: `-2` although the stop was caught
+PR #78's CI failed twice with this phase's symptom, on code that already had this phase's catch.
+CPython up to 3.13 remembers a plain `KeyboardInterrupt` that left string-compiled code
+(`exec(<str>)`) and exits by SIGINT even though it was caught later. Importing a module with a
+dataclass runs such code. On Linux, 22 such calls run within about 12 ms of the pidfile being
+written (watchdog's imports). The cleanup was complete each time; only the exit code was wrong.
+
+Fix: the SIGTERM handler raises `_StopSignal`, a subclass, which CPython's check does not match.
+Every existing `except KeyboardInterrupt` still catches it.
+
+Verified on Linux, Python 3.12, by delivering the signal inside each of those calls: 20 of 20
+usable probes gave `-2` before the fix and 0 after (2 of the 22 probes were invalid).
+
+Still open: in 1 of 240 timed stops on Linux (old code) the stop was swallowed and the watcher kept
+running. Not investigated; the likely shape is an interrupt raised where Python ignores exceptions.
+Ctrl-C raises a plain `KeyboardInterrupt` and is unchanged.

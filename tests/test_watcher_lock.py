@@ -225,7 +225,8 @@ class TestSigterm:
         try:
             assert _wait_child(w, lambda: W.read_pidfile(project))
             os.kill(w.pid, signal.SIGTERM)
-            assert w.wait(15) == 0
+            code = w.wait(15)
+            assert code == 0, _child_output(w)
             # The contract is the clean exit. Since Phase 67 both loops also record one `stop`
             # (the watchdog event loop, installed in CI via `.[event]`, used to return silently).
             assert W.read_pidfile(project) is None and _lock_free(project)
@@ -559,6 +560,12 @@ if _at and _marker:
         elif _at == "is_available":
             from tagteam import watcher_events as _e
             _e.is_available = _hold(_e.is_available)
+        elif _at == "string_exec":              # what importing a module with a dataclass runs
+            from tagteam import watcher_events as _e
+            def _in_exec():
+                exec("import time\\nopen(%r, 'w').close()\\ntime.sleep(30)" % _marker, {})
+                return False
+            _e.is_available = _in_exec
     except Exception as e:                      # say why, so a broken shim is not a silent pass
         open(_marker + ".err", "w").write(repr(e))
 '''
@@ -596,6 +603,17 @@ def _assert_clean_stop(w: subprocess.Popen, project: Path) -> None:
 
 
 class TestStopDuringStartup:
+    def test_a_stop_inside_string_compiled_code_exits_0(self, project, tmp_path):
+        """CPython up to 3.13 remembers a KeyboardInterrupt that left `exec(<str>)` and exits by
+        SIGINT although it was caught (CI, PR #78: `-2` with watchdog being imported)."""
+        w, marker = _start_held(project, tmp_path, "string_exec")
+        try:
+            assert _wait_child(w, marker.exists)
+            os.kill(w.pid, signal.SIGTERM)
+            _assert_clean_stop(w, project)
+        finally:
+            _reap(w)
+
     @pytest.mark.parametrize("hold_at,args,needs_watchdog", [
         ("write_pidfile", ("--poll",), False),     # shared startup point, poll trigger
         ("write_pidfile", (), True),               # same point, event trigger (CI installs `.[event]`)
