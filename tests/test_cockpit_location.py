@@ -78,10 +78,14 @@ function measure() {
   var drawn = function (id, n) { var node = $(id).firstChild, r = document.createRange();
     r.setStart(node, Math.max(0, node.length - n)); r.setEnd(node, node.length); return r.getBoundingClientRect(); };
   var end = drawn('now-path-tail', 6);
+  // the whole path in the same font on one line: whether a cut is needed depends on the installed fonts
+  var ruler = document.createElement('span'); ruler.textContent = $('now-path').textContent;
+  ruler.style.cssText = 'position:fixed;white-space:pre;font:' + getComputedStyle($('now-path')).font;
+  document.body.appendChild(ruler); var natural = ruler.getBoundingClientRect().width; ruler.remove();
   return { text: $('now-path').textContent, endVisible: end.width > 0 && end.left >= b.left - 0.5 && end.right <= b.right + 0.5,
            tailTextInside: drawn('now-path-tail', 1e6).left >= b.left - 0.5, head: head.textContent, tail: $('now-path-tail').textContent,
            visible: b.width > 0 && b.height > 0, below: b.top >= name.bottom - 1,
-           headCut: head.scrollWidth > head.clientWidth, headChars: h.width / ch,
+           tooWide: natural > b.width + 1, headCut: head.scrollWidth > head.clientWidth, headChars: h.width / ch,
            gap: head.textContent ? t.left - h.right : 0, tailInside: t.right <= b.right + 0.5 && t.left >= b.left - 0.5,
            inHeader: b.left >= bar.left && b.right <= bar.right && b.bottom <= bar.bottom,
            viewport: document.documentElement.clientWidth,
@@ -178,7 +182,10 @@ class TestPathLineInARealBrowser:
         r = _run(_show(path) + "RESULT = measure();", frame_width=360)
         assert r["viewport"] == 360 and r["text"] == path
         assert r["endVisible"] and r["tailInside"] and r["tailTextInside"] and r["tail"].endswith("資料/本番")
-        assert r["headCut"] and r["headChars"] >= 3 and r["head"].startswith("~/資料")
+        # Not every machine has a full-width CJK font (CI does not): cut exactly when the drawn path is too wide.
+        assert r["headCut"] is r["tooWide"]
+        if r["headCut"]:
+            assert r["headChars"] >= 3 and r["head"].startswith("~/資料")
         assert r["inHeader"] and not r["overflow"]
 
     def test_wide_glyphs_with_room_are_not_cut(self):
