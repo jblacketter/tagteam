@@ -184,9 +184,14 @@ def parse_jsonl_rounds(jsonl_path: Path, skipped: list[int] | None = None) -> li
     """
     if not jsonl_path.exists():
         return None
+    return parse_jsonl_text(jsonl_path.read_text(encoding="utf-8"), skipped)
 
+
+def parse_jsonl_text(text: str, skipped: list[int] | None = None) -> list[dict] | None:
+    """`parse_jsonl_rounds` for text that is already read (Phase 94: one
+    snapshot of the file for the rounds and for their line numbers)."""
     entries = []
-    for number, line in enumerate(jsonl_path.read_text(encoding="utf-8").splitlines(), 1):
+    for number, line in enumerate(text.splitlines(), 1):
         line = line.strip()
         if line:
             try:

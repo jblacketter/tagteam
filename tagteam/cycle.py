@@ -1474,22 +1474,29 @@ def tail_rounds(phase: str, cycle_type: str, n: int | None = None,
 
 
 def _attach_interjections(entries: list[dict], phase: str, cycle_type: str,
-                          project_dir: str) -> bool:
+                          project_dir: str, conn=None) -> bool:
     """Phase 32: add an additive `interjections` list to each round dict
     (arbiter notes written while that round was current). Best-effort —
     never raises; entries without a DB get empty lists. False when the notes
-    could not be read, so that "none" and "not known" can be told apart."""
+    could not be read, so that "none" and "not known" can be told apart.
+
+    `conn` (Phase 94), as in `read_status`: an open connection to read through
+    (not closed here), or `FILES_ONLY` when there is none, which is "not
+    known". The default opens `db.connect`, which may create the database."""
     for e in entries:
         e.setdefault("interjections", [])
         e.setdefault("entries", [])
         e.setdefault("rulings", [])
     try:
         from tagteam import db
-        conn = db.connect(project_dir=_resolve(project_dir))
+        if conn is FILES_ONLY:
+            return False
+        opened = db.connect(project_dir=_resolve(project_dir)) if conn is None else None
         try:
-            rows = db.get_interjections(conn, phase=phase, cycle_type=cycle_type)
+            rows = db.get_interjections(opened or conn, phase=phase, cycle_type=cycle_type)
         finally:
-            conn.close()
+            if opened:
+                opened.close()
     except Exception:
         return False
     if not rows:

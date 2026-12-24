@@ -670,7 +670,7 @@ def _review_of_round(number: int, entries: list[dict], notes: list[dict], roster
         action, text = e.get("action"), str(e.get("content") or "")
         if _is_gate(e):
             gate = _gate_result(e, text)
-        elif e.get("role") == "lead" and action in ("SUBMIT_FOR_REVIEW", "AMEND"):
+        elif _is_submission(e):
             submissions.append({"action": action, "ts": e.get("ts") or None, "id": e["id"]})
             if gate and action == "AMEND":
                 gate["before_amendment"] = True
@@ -681,7 +681,7 @@ def _review_of_round(number: int, entries: list[dict], notes: list[dict], roster
                 "action": action,
                 "by": ruling.group(1) if ruling else e.get("updated_by") or roster.get(e.get("role")),
                 "ts": e.get("ts") or None, "text": text[ruling.end():] if ruling else text,
-                "state": None, "id": e["id"]})
+                "state": None, "answered_by": None, "id": e["id"]})
     last_entry = next((e.get("action") for e in reversed(entries)
                        if e.get("action") not in ("AMEND", "GATE_PASS")), None)
     last_event = events[-1] if events else None
@@ -690,13 +690,14 @@ def _review_of_round(number: int, entries: list[dict], notes: list[dict], roster
     # (it has no entry of its own). A ruling is the arbiter's reply to the event before it.
     for before, after in zip(events, events[1:]):
         if after["kind"] == "ruling" and before["kind"] != "ruling":
-            before["state"] = "answered"
+            before["state"], before["answered_by"] = "answered", "ruling"
     for note in sorted(notes, key=lambda n: str(n.get("ts") or "")):
         answer = _ANSWER_RE.match(str(note.get("note") or ""))
         if not answer:
             continue                                   # an ordinary note answers nothing
         event = {"kind": "answer", "action": None, "by": answer.group(1), "ts": note.get("ts") or None,
-                 "text": note["note"][answer.end():], "state": None, "id": f"i{note.get('id')}"}
+                 "text": note["note"][answer.end():], "state": None, "answered_by": None,
+                 "id": f"i{note.get('id')}"}
         at = _when(event["ts"])
         asked = [e for e in events if e["kind"] == "question" or e["action"] == "REQUEST_CHANGES"
                  and e["kind"] == "decision"]
@@ -704,7 +705,7 @@ def _review_of_round(number: int, entries: list[dict], notes: list[dict], roster
         if at and all(times) and at not in times:
             before = [e for e, t in zip(asked, times) if t < at]
             if before:
-                before[-1]["state"] = "answered"
+                before[-1]["state"], before[-1]["answered_by"] = "answered", "note"
         place = len(events)
         if at:
             place = next((i for i, e in enumerate(events) if (_when(e["ts"]) or at) > at), place)
@@ -745,6 +746,229 @@ def _gate_result(e: dict, text: str) -> dict:
     commit = re.search(r"^checked: HEAD ([0-9a-f]{7,40})", text, re.M)
     return {"outcome": outcome, "tests": ", ".join(counts) or part, "commit": commit and commit.group(1),
             "line": line, "ts": e.get("ts") or None, "before_amendment": False, "id": e["id"]}
+
+
+# ---- Phase 94: "since I last looked". Which reviewer entries lie after a given line of each cycle's
+# rounds file. The page keeps those lines; nothing here writes, not even a missing database.
+
+_ROUNDS_FILE = re.compile(r"(.+)_(plan|impl)_rounds\.jsonl")
+SINCE_MAX_PHASES = 20
+SINCE_LINE_CHARS = 160
+
+
+def since_payload(project_dir: str | Path, cycles: str | None = None) -> dict:
+    """`GET /api/since`; spec in `docs/phases/since-last-looked.md`.
+
+    Without `cycles`, the index: for every cycle where its newest reviewer
+    entry stands. With `<id>:<line>/<id>:<line>`, what was recorded after
+    those lines. ValueError: a malformed `cycles`. OSError: the folder of
+    records cannot be listed, which is not the same as "no records"."""
+    files = _round_files(Path(project_dir))
+    return _since_index(files) if cycles is None else _since_news(project_dir, files, _since_asked(cycles))
+
+
+def _round_files(root: Path) -> dict[str, Path]:
+    """{cycle id: rounds file}; `docs/handoffs/` wins, as in every other reader."""
+    out: dict[str, Path] = {}
+    for folder in (root / ".tagteam" / "legacy", root / "docs" / "handoffs"):
+        try:
+            names = os.listdir(folder)
+        except FileNotFoundError:
+            continue
+        for name in names:
+            m = _ROUNDS_FILE.fullmatch(name)
+            if m:
+                out[f"{m[1]}_{m[2]}"] = folder / name
+    return out
+
+
+def _snapshot(path: Path) -> str:
+    """The complete lines of a rounds file. One without its line end is still
+    being written and comes with the next read."""
+    if not path.is_file():
+        raise OSError("not a regular file")
+    data = path.read_bytes()
+    return data[:data.rfind(b"\n") + 1].decode("utf-8")
+
+
+def _numbered(text: str) -> tuple[list[tuple[int, dict]], list[int], int]:
+    """((line, entry) in order, damaged lines, number of lines)."""
+    entries, damaged = [], []
+    lines = text.splitlines()
+    for number, line in enumerate(lines, 1):
+        if not line.strip():
+            continue
+        try:
+            entry = json.loads(line)
+        except ValueError:
+            entry = None
+        if isinstance(entry, dict):
+            entries.append((number, entry))
+        else:
+            damaged.append(number)
+    return entries, damaged, len(lines)
+
+
+def _born(entries: list[tuple[int, dict]]) -> str | None:
+    """The first entry's time as written: tells a file started over by
+    `cycle init` from the one a line number was taken in. Never parsed."""
+    return str(entries[0][1].get("ts") or "") if entries else None
+
+
+def _is_submission(e: dict) -> bool:
+    return e.get("role") == "lead" and e.get("action") in ("SUBMIT_FOR_REVIEW", "AMEND")
+
+
+def _since_index(files: dict[str, Path]) -> dict:
+    cycles, problems = [], []
+    for cid, path in sorted(files.items()):
+        try:
+            entries, damaged, lines = _numbered(_snapshot(path))
+        except (OSError, ValueError):
+            problems.append(cid)
+            continue
+        last = next(((n, e) for n, e in reversed(entries) if not _is_gate(e) and not _is_submission(e)
+                     and not _RULING_RE.match(str(e.get("content") or ""))), None)
+        cycles.append({"id": cid, "born": _born(entries), "lines": lines, "last": last[0] if last else 0,
+                       "ts": last[1].get("ts") or None if last else None, "damaged": damaged[-1] if damaged else 0})
+    never = datetime.min.replace(tzinfo=timezone.utc)
+    cycles.sort(key=lambda c: _when(c["ts"]) or never, reverse=True)
+    return {"cycles": cycles, "problems": problems}
+
+
+def _since_asked(cycles: str) -> dict[str, int]:
+    """A "/" cannot be part of a file name, so it separates the ids."""
+    asked: dict[str, int] = {}
+    for item in cycles.split("/"):
+        cid, _, line = item.rpartition(":")
+        if not re.fullmatch(r".+_(plan|impl)", cid) or not re.fullmatch(r"[0-9]{1,9}", line):
+            raise ValueError("cycles: expected <phase>_<plan|impl>:<line>, separated by /")
+        asked[cid] = int(line)
+    if len({cid.rpartition("_")[0] for cid in asked}) > SINCE_MAX_PHASES:
+        raise ValueError(f"cycles: at most {SINCE_MAX_PHASES} phases")
+    return asked
+
+
+def _since_news(project_dir: str | Path, files: dict[str, Path], asked: dict[str, int]) -> dict:
+    from tagteam import db
+    from tagteam.cycle import FILES_ONLY
+    conn, _ = db.connect_for_read(project_dir)
+    phases: dict[str, dict] = {}
+    waited = False
+    try:
+        for cid in sorted(asked, key=lambda c: c.endswith("_impl")):      # plan before implementation
+            phase = phases.setdefault(cid.rpartition("_")[0], {"cycles": [], "problems": []})
+            try:
+                got = _since_cycle(project_dir, cid, files[cid], asked[cid], conn or FILES_ONLY)
+                if got["problems"] and not waited:     # the status is written just after the entry
+                    waited = True
+                    time.sleep(0.05)
+                    got = _since_cycle(project_dir, cid, files[cid], asked[cid], conn or FILES_ONLY)
+            except Exception:                          # one damaged cycle must not hide the others
+                phase["problems"].append(f"the {_TYPE_WORD[cid.rpartition('_')[2]]} record could not be read")
+                continue
+            phase["problems"] += got.pop("problems")
+            phase["cycles"].append(got)
+    finally:
+        if conn:
+            conn.close()
+    out = []
+    for name in dict.fromkeys(cid.rpartition("_")[0] for cid in asked):   # the order asked for
+        p = phases[name]
+        out.append({"phase": name, "text": " · ".join(filter(None, (c.pop("text") for c in p["cycles"]))), **p})
+    return {"phases": out}
+
+
+def _since_cycle(project_dir: str | Path, cid: str, path: Path, after: int, conn) -> dict:
+    """One cycle's entries after line `after`. `through`, `born` and `events`
+    come from one read of the file, so they always belong together."""
+    from tagteam.cycle import _attach_interjections, _read_status_from_file
+    from tagteam.parser import parse_jsonl_text
+    phase, _, ctype = cid.rpartition("_")
+    text = _snapshot(path)
+    status = _read_status_from_file(path.with_name(f"{cid}_status.json"))
+    entries, damaged, lines = _numbered(text)
+    rounds = parse_jsonl_text(text) or []
+    notes_ok = _attach_interjections(rounds, phase, ctype, str(project_dir), conn)
+    record = review_record(rounds, status if isinstance(status, dict) else None,
+                           {"skipped_lines": [n for n in damaged if n > after], "notes_ok": notes_ok})
+    line_of: dict[str, int] = {}
+    seen: dict[int, int] = {}
+    for number, e in entries:                          # the ids `_entries_by_round` gives the same entries
+        n = e.get("round") or 0
+        i = seen[n] = seen.get(n, -1) + 1
+        line_of[f"r{n}-{i}-{'null' if e.get('ts', '') is None else e.get('ts', '')}"] = number
+    events = []
+    for r in record["reviews"]:
+        for e in r["events"]:
+            if e["kind"] != "answer" and line_of[e["id"]] > after:
+                first = next((s.strip() for s in e["text"].splitlines() if s.strip()), "")
+                events.append((line_of[e["id"]], {
+                    "round": r["round"], "first": first[:SINCE_LINE_CHARS],
+                    **{k: e[k] for k in ("kind", "action", "by", "ts", "state", "answered_by", "id")}}))
+    events = [e for _, e in sorted(events, key=lambda x: x[0])]
+    return {"id": cid, "type": ctype, "born": _born(entries), "through": lines, "events": events,
+            "text": _since_text(ctype, events), "problems": record["problems"]}
+
+
+_TYPE_WORD = {"plan": "plan", "impl": "implementation"}
+
+
+def _times(n: int) -> str:
+    return {1: "once", 2: "twice"}.get(n, f"{n} times")
+
+
+def _since_text(ctype: str, events: list[dict]) -> str:
+    """One sentence for what the reviewer recorded, in order. A ruling is the
+    arbiter's own, so it only shows in how the question before it reads."""
+    news = [e for e in events if e["kind"] != "ruling"]
+    if not news:
+        return ""
+    last, earlier = news[-1], news[:-1]
+    sent_back = [e for e in news if e["action"] == "REQUEST_CHANGES"]
+    before: dict[str, int] = {}
+    for e in earlier:
+        if e["action"] == "REQUEST_CHANGES":
+            if last["action"] != "REQUEST_CHANGES":
+                before.setdefault(f"sent back {_times(len(sent_back))}", 1)
+            if _asked_words(e):
+                before[_asked_words(e)] = before.get(_asked_words(e), 0) + 1
+        else:
+            words = _asked_words(e) or _outcome_words(e)
+            before[words] = before.get(words, 0) + 1
+    said = [w if n == 1 else f"{w} ({_times(n)})" for w, n in before.items()]
+    where = f" (round {last['round']})"
+    if last["action"] == "REQUEST_CHANGES":
+        now = "sent back" + (f" {_times(len(sent_back))}" if len(sent_back) > 1 else "") + where
+        if _asked_words(last):
+            now += ", " + _asked_words(last)
+    elif last["action"] in _QUESTIONS:
+        now = _asked_words(last)
+    else:
+        now = _outcome_words(last) + ("" if last["action"] == "APPROVE" and ctype == "plan" and not said else where)
+    if last["state"] == "open" and said:               # what waits comes first
+        line = f"{now}, after: {', '.join(said)}"
+    else:
+        line = ", then ".join(filter(None, (", ".join(said), now)))
+    return _TYPE_WORD[ctype] + (": " if line.startswith(("a question", "asked", "recorded")) else " ") + line
+
+
+def _outcome_words(e: dict) -> str:
+    return "approved" if e["action"] == "APPROVE" else f"recorded {e['action'] or 'an entry without an action'}"
+
+
+def _asked_words(e: dict) -> str:
+    """How something that waited for the arbiter reads; "" when nothing did.
+    An answer that is not in the records is not claimed either way."""
+    if e["action"] == "NEED_HUMAN":
+        if e["state"] == "open":
+            return "a question is waiting for you"
+        words = "asked you a question"
+    elif e["action"] == "ESCALATE" or (e["action"] == "REQUEST_CHANGES" and e["state"] in ("open", "answered")):
+        words = "escalated to you"
+    else:
+        return ""
+    return words + {"note": ", answered", "ruling": ", ruled on"}.get(e["answered_by"], "")
 
 
 def _interjection_status(r: dict) -> str:

@@ -625,6 +625,13 @@ class CockpitRouter:
                                                    q.get("type"), q.get("role")))
             elif path == "/api/sessions":        # Phase 82 (file-only; takes no parameters)
                 h._send_json(capi.sessions_payload(self.project_dir))
+            elif path == "/api/since":           # Phase 94 (writes nothing, not even a missing database)
+                try:
+                    h._send_json(capi.since_payload(self.project_dir, q.get("cycles")))
+                except ValueError as e:
+                    h._send_json({"error": str(e)}, 400)
+                except OSError:
+                    h._send_json({"error": "the review records could not be listed"}, 500)
             elif path.startswith("/api/scope-diff/"):
                 cycle_id = path[len("/api/scope-diff/"):]
                 parts = cycle_id.rsplit("_", 1)

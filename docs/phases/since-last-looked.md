@@ -1,8 +1,8 @@
 # Phase 94: Since I last looked
 
 ## Status
-- [ ] Planning
-- [ ] Implementation
+- [x] Planning (approved round 2, 2026-12-24)
+- [x] Implementation
 - [ ] Implementation Review
 - [ ] Complete
 
@@ -89,11 +89,11 @@ itself (another branch checked out) shows nothing until it grows past the mark a
 ### 4. The server derives, the page presents
 `GET /api/since` in `cockpit_api.since_payload()`, in two steps:
 
-1. **Without a query: the index.** `cycles`: `{id, born, last, ts}` for every cycle in `docs/handoffs/` or
+1. **Without a query: the index.** `cycles`: `{id, born, lines, last, ts, damaged}` for every cycle in `docs/handoffs/` or
    `.tagteam/legacy/` that has news in it, where `last` is the line of its newest reviewer entry that is not an
    arbiter's ruling. `cycles` also carries those without any (`last: 0`), for the baseline. `problems` names each
    file that could not be read. A plain read of the files: 0.04 s for 125 cycles here, so no cache.
-2. **`?cycles=<id>:<line>,...`: the news after those lines.** The page asks only for cycles whose `last` is past
+2. **`?cycles=<id>:<line>/...`: the news after those lines.** The page asks only for cycles whose `last` is past
    its mark, newest first by `ts`, at most 20 phases. The answer has per phase `phase`, `text` (the sentence),
    `problems`, and per cycle `id`, `born`, `through` and `events`: `type`, `round`, `kind`, `action`, `by`, `ts`,
    `state`, `answered_by`, `id`, and the first line, at most 160 characters. Bad ids or lines: 400.
@@ -145,6 +145,14 @@ A later ruling or approval by the arbiter shows as the outcome but does not by i
 Asked for on each page refresh, outside `refreshAll`'s own wait, one request at a time, late answers dropped (the
 Sessions panel's pattern). A failed request keeps the last text and adds "could not refresh". It never turns
 into "Nothing new".
+
+## Settled while building
+- The index also carries `lines` (the end of the file, for a first visit) and `damaged` (the last damaged line), so
+  a damaged line is reported even when no new review follows it. Ids are separated by `/`, which no file name has.
+- If a file was started over between the two requests, the page drops the answer and asks again from line 0.
+- Below 700 px the row has two lines, still at a fixed height. In one line only a few letters of text would fit.
+- A press that the browser cannot save keeps the news and says so.
+- The plan said "creates no file". SQLite's own list of readers (`-shm`) may be touched when it already exists.
 
 ## Files
 - `tagteam/cockpit_api.py` (`since_payload`, `answered_by` in `review_record`), `tagteam/server.py` (the route),
