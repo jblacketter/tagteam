@@ -8,6 +8,12 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 90: Verifying a review beside iTerm2 (reviewer-view-direction)
+- **Status:** ✅ Complete (research only). Claude approved the plan in round 2 on 2026-12-24. No implementation cycle, even if the watcher prompts for one.
+- **Restart with Claude as lead and Codex as reviewer.** Confirm the roles in `tagteam.yaml` and check the gatekeeper and briefer settings before building. The temporary role swap removed both blocks. Keep the historical Phase 90 roles intact.
+- **Next work when requested.** Start a new plan for Enter to send and Shift+Enter for a newline in the lead composer. Then plan the reviewer view separately. The arbiter switches to iTerm2 to verify what happened. Show the decision, evidence, limits and recorded gate result together, with logs folded. Read [the approved direction](phases/reviewer-view-direction.md) and open the local prototype `.tagteam/examples/review-view.html`.
+- **Description:** Review the Phase 89 prototype, settle the open choices and record the arbiter's verification and Enter-to-send needs. See `docs/phases/reviewer-view-direction.md`.
+
 ### Phase 89: What the cockpit should be beside the terminal (cockpit-beside-terminal)
 - **Status:** ✅ Complete (research only, no implementation). Document approved round 3 (2026-12-24); the arbiter likes the proposed reviewer view and wants a codex-led review of the direction before anything is built. See `docs/phases/cockpit-beside-terminal.md`.
 - **Description:** The arbiter still prefers iTerm2 tabs to the cockpit, and finds the reviewer lane's command output hard to read. Collect evidence, prior art and ideas from both agents, and recommend an order for later phases. Documentation only.

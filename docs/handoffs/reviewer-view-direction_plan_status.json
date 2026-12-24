@@ -1,0 +1,32 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 2,
+  "phase": "reviewer-view-direction",
+  "type": "plan",
+  "lead": "codex",
+  "reviewer": "claude",
+  "date": "2026-12-24",
+  "baseline": {
+    "sha": "565fbc03b623a951111ded9ba62737b5dca2d8c8",
+    "dirty_paths": [
+      " M docs/roadmap.md",
+      " M tagteam.yaml",
+      "?? docs/phases/reviewer-view-direction.md"
+    ],
+    "captured_at": "2026-12-24T19:59:34.311533+00:00",
+    "source": "plan-init"
+  },
+  "impl_boundary": {
+    "sha": "565fbc03b623a951111ded9ba62737b5dca2d8c8",
+    "dirty": {
+      "docs/roadmap.md": "ab730852ce3b8cfde07de6b11306ef2d79fe01472d9658710944db917cf3fce6",
+      "tagteam.yaml": "21f6e6769d46a2b3bc4636a93ef8dd9601cd3890a8e92cc0c74dd9c3666b3183",
+      "docs/handoffs/reviewer-view-direction_plan_rounds.jsonl": "e9a95e5846c98b4dad8a5c2ece64e5c489c5d09d8ce8863700c5db9de6182415",
+      "docs/handoffs/reviewer-view-direction_plan_status.json": "adb323d039de2267450d05ea62c8f9968f164ee84fdbf4b41a5544967924ec8a",
+      "docs/phases/reviewer-view-direction.md": "6d68fdd2d3a1e7b45b4cec802844fe68769da76705f709e83a1fd20386c18ec0"
+    },
+    "captured_at": "2026-12-24T20:01:22.768201+00:00",
+    "source": "plan-approve"
+  }
+}
