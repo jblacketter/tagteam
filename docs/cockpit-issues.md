@@ -113,3 +113,11 @@ live look showed — *Needs you* stays calm while the bar says **Stalled**, and 
 "the watcher will start it" under a stalled watcher. For **Phase 69**: the Start card proposes one phase when
 several are startable. Separate: codex's idle prompt is not recognised by the terminal watcher's idle
 patterns, so every dispatch to it waits the full 10 s (visible in `tagteam watch log`).
+
+## 2026-12-24 (3.14.19): trial run, "we should have a way to see the repo location"
+Throwaway project on port 8768, headless watcher started from the page. Four messages to the lead, all answered
+(4 to 15 s each). No phase was started, so this run says nothing about a review cycle, the reviewer lane or the gate.
+- **You can't tell which project the lead is in.** The first question was about the tagteam repo's own cockpit
+  plans; the lead was in the trial project and said so, and the next message was "what repo are you in now?".
+  The header shows only the folder name, with the full path in its tooltip. Drafted as Phase 88
+  (`cockpit-project-location`).

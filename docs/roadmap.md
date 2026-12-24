@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 88: The cockpit shows where the project is (cockpit-project-location)
+- **Status:** Not started.
+- **Description:** The cockpit's header shows only the project's folder name; the full path is a hover tooltip on that name, so it is easy to miss, and two checkouts with the same folder name look alike. Show the path under the project name, with the home folder shortened to `~` and a long path cut in the middle so both ends stay readable. Clicking it copies the full path. Front end only (`cockpit.html`, `cockpit.js`, `cockpit.css`): the page already receives `project_dir`. Tested in real Chromium like the other cockpit slices, including a long path and a narrow window. The git branch is left out: the page does not receive it today. Source: arbiter request from the cockpit, 2026-12-24.
+
 ### Phase 87: The completion notice says what happened (completion-notice-wording)
 - **Status:** ✅ Complete. Impl approved round 2 (2026-12-23); gate: 2,825 passed, 7 skipped at `82422a0`. Merged (PR #76). Released in 3.14.19. The new text has not been seen in a live terminal. See `docs/phases/completion-notice-wording.md`.
 - **Description:** When an implementation is approved, a terminal watcher types the standard "act on your turn" text to the lead, although no turn is due. The lead spends a turn finding that out. Say what happened instead; the approved-plan notice, which does ask for work, is unchanged.
