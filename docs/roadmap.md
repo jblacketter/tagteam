@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 83: The watcher tab is titled "The Watcher" (watcher-tab-title)
-- **Status:** Impl approved round 1 (2026-12-14); gate: 2,808 passed, 7 skipped at `057f3cd`. PR #72, not merged. Only the launch line was run live in iTerm2; a full `session start --launch`, Terminal.app and other shells are not exercised. See `docs/phases/watcher-tab-title.md`.
+- **Status:** ✅ Complete. Impl approved round 1 (2026-12-14); gate: 2,808 passed, 7 skipped at `057f3cd`. Merged (PR #72). Released in 3.14.15. A full `session start --launch` was run live in iTerm2 on 2026-12-23 (stand-in agents): the tab read `The Watcher (python)`. Terminal.app and other shells are not exercised. See `docs/phases/watcher-tab-title.md`.
 - **Description:** The iTerm2 watcher tab reads `cd (python)`: the shell retitles the tab to the first word of the launch line, which has started with `cd` since Phase 76. Name the tab "The Watcher" and have the watcher's launch line set that title itself, so it holds while the watcher runs. Terminal.app's watcher window gets the same title.
 
 ### Phase 82: Cockpit session panel (cockpit-session-panel)
