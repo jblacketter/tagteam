@@ -59,12 +59,12 @@ the contract, the cycle files, the database or `read_api.STABLE` (`/api/rounds` 
 ### Server: one derivation, in Python
 As with the Phase 68 headline, the server decides what the record means and the page presents it. New
 `cockpit_api.review_record(rounds, status)`, pure, added to the cockpit's `/api/rounds` answer as
-`reviews`. The existing keys do not change, so the Rounds tab and the Saloon are unaffected. The route
+`record`. The existing keys do not change, so the Rounds tab and the Saloon are unaffected. The route
 uses `rounds_payload()` in cockpit mode instead of its own copy of the read.
 
 ```
-{"ok": true, "problem": null,
- "reviews": [{"round": 2,
+{"complete": true, "problems": [], "notes_ok": true, "roster": {"lead": "claude", "reviewer": "codex"},
+ "reviews": [{"round": 2, "submissions": [{"action": "SUBMIT_FOR_REVIEW|AMEND", "ts": "…"}],
    "events": [{"kind": "decision|question|answer|ruling", "action": "APPROVE", "by": "codex",
                "ts": "…", "text": "…", "state": "open|answered|unknown"}],
    "gate": {"outcome": "passed|failed|allowed|incomplete|unknown", "tests": "2915 passed, 7 skipped",
@@ -72,23 +72,42 @@ uses `rounds_payload()` in cockpit mode instead of its own copy of the read.
 ```
 
 - **Who.** Ruling prefix first, then the entry's `updated_by`, then `reviewer` from the cycle's own
-  status record. If none is known, `by` is null and the page says "reviewer". Never `tagteam.yaml`,
+  status record (`roster`). If none is known, `by` is null and the page says "reviewer". Never `tagteam.yaml`,
   which names today's roles. A panel entry already carries `updated_by: "<reviewer> panel"`.
 - **Text.** The stored text, unchanged. For a ruling or an answer the `[ARBITER … by X]` prefix moves to
   `by`. For legacy rounds with no `entries`, `reviewer_text` and `action` are used, with no time.
-- **Questions.** `NEED_HUMAN` and `ESCALATE` are questions. An `[ARBITER ANSWER by …]` note of the same
-  round answers the latest question before it by time; only that prefix counts, never an ordinary note.
-  A question is `open` only when it is the last event and the cycle is waiting for a human. A question
-  with neither an answer nor a waiting cycle is `unknown` ("answer not found in the record"), because
-  notes come from the database and that read can fail alone. If times are missing or equal, both are
-  shown and neither is paired.
+- **Questions.** `NEED_HUMAN` and `ESCALATE` are questions. An automatic escalation has no entry of its own:
+  the cycle is `escalated` and its last entry is the reviewer's `REQUEST_CHANGES`. That stays a decision,
+  and the card adds "Escalated: waiting for you". An `[ARBITER ANSWER by …]` note of the same round answers
+  the latest of these before it by time. Only that prefix counts, never an ordinary note. A question is
+  `open` only when it is the last event and the cycle is waiting for a human. One with neither an answer
+  nor a waiting cycle is `unknown` ("answer not found in the record"). If times are missing or equal, both
+  are shown and neither is paired.
 - **Gate.** The round's last gate entry. `GATE_BOUNCE` is `failed`. A `GATE_PASS` is `passed` only when
   its first line has the normal `GATE: PASS | …` form and nothing in it says the gate could not
   complete; the bounce-cap wording is `allowed`; anything unrecognized is `unknown` and shows its line.
   `before_amendment` is true when the lead amended the submission after that gate ran.
-- **Problems.** `ok` is false, with a short `problem`, when the read raised, when the newest round in the
-  record is older than the cycle's round, or when the cycle is approved and its last round holds no
-  approval (a damaged line is skipped silently by the parser today).
+- **Incomplete record.** `complete` is false, with the reason in `problems`, when:
+  - the read raised, or the newest round in the record is older than the cycle's round;
+  - the parser skipped a line it could not read. Today it does so silently; `parse_jsonl_rounds()` gains
+    an optional collector for the count, and other callers are unchanged;
+  - the last entry of the cycle's round, leaving out `AMEND` and `GATE_PASS`, cannot have led to the
+    cycle's state:
+
+    | Cycle state | Last entry must be |
+    |---|---|
+    | in progress, reviewer's turn | `SUBMIT_FOR_REVIEW`; or `NEED_HUMAN`, `ESCALATE`, `REQUEST_CHANGES` re-armed by an answer |
+    | in progress, lead's turn | `REQUEST_CHANGES`, `GATE_BOUNCE`; or `NEED_HUMAN`, `ESCALATE` re-armed by an answer |
+    | needs human | `NEED_HUMAN` |
+    | escalated | `ESCALATE`, or `REQUEST_CHANGES` (automatic escalation) |
+    | approved | `APPROVE` |
+
+    A state not in the table is not judged. Where a re-arm needs an answer that is not there, that is a
+    missing note, not a damaged record. The rule holds for all 122 cycles recorded in this repo.
+  The rounds file is written just before the status file, so a mismatch is read once more before it is
+  reported.
+- **Notes that could not be read.** `_attach_interjections()` hides a database failure behind empty lists.
+  It will report it, and the record says `notes_ok: false`. Then "no answer" means "not known".
 
 ### Page: a card per round
 A banner-delimited "Phase 92" slice in `cockpit.js`. Cards are keyed by cycle and round and patched in
@@ -100,21 +119,30 @@ the latest decision in full, then the current round's turn if it has no decision
 - **Gate line,** separate from the verdict and labeled as the gate's: "Gate passed", "Gate failed", "Gate
   let failed checks through (bounce cap)", "Gate did not complete", or "No gate result recorded" for a
   decided round without one. Followed by the counts and the commit when recorded.
-- **Links** to the round's submission and gate entry: they open the Rounds tab at that entry, expanded.
+- **Links** to the round's submission, each amendment and the gate entry: they open the Rounds tab at that
+  entry, expanded. An open question links to its Needs-you card.
 - **Body:** every event in order, whole, as text nodes with line breaks kept, at most 72 characters wide,
   selectable. No clipping.
 - **Turn log:** each attempt of the round (the existing activity rows) sits under its card with its own
   outcome and duration, log folded. A failed, lost or interrupted attempt stays visible with its reason.
   With no attempt: "No captured log".
-- **Verdicts and attempts:** a verdict belongs to the attempt whose start and end enclose the decision's
-  time, and to no other. This also corrects the chip in the flat activity list.
-- **Running:** the turn bar already says who is working and for how long. The card for the current round
-  says "Review in progress" with its log folded. The lane header stops repeating the headline, except
+- **Verdicts and attempts:** a verdict goes on an attempt only when exactly one attempt's start and end
+  enclose the decision's time. Two matches, no match, or an unknown time put it on none; the decision is on
+  the card either way. An attempt without a recorded duration has an unknown start, because
+  `_iso_minus_ms()` then returns the end time. An arbiter's ruling is never put on a reviewer's attempt.
+  This also corrects the chip in the flat activity list.
+- **Not decided yet:** the turn bar already says who is working and for how long. The card for the current
+  round says "Review in progress" only while an attempt is running. Otherwise it says "Waiting for review",
+  which is also true after the watcher has typed the command into a terminal: that proves delivery only. The lane header stops repeating the headline, except
   for a stalled or lost turn.
-- **No server record:** the last good record of the same cycle stays, with "Could not refresh. Showing
-  what was read at 12:19 PM." With nothing read before: "The review record could not be read." The empty
-  state "No reviews yet" needs `ok: true`. Answers older than the newest request are dropped, and nothing
-  is carried into another cycle.
+- **Incomplete answers never erase what was read.** A complete answer replaces the record. An incomplete one
+  (failed request, `complete: false` or `notes_ok: false`) is merged into the last record of the same cycle:
+  new events are added, and events it no longer carries stay, with their question still shown as answered.
+  The lane then says what is stale and since when, for example "Notes could not be read. The answer shown
+  was read at 12:19 PM." The next complete answer removes the warning.
+- With nothing read before, it shows what did arrive and "This record is incomplete: 1 line could not be
+  read", or "The review record could not be read." "No reviews yet" needs a complete record.
+- Answers older than the newest request are dropped. Nothing is carried into another cycle.
 - "Show last session" keeps working and shows other cycles' turns below the cards.
 
 ### Page: the reader's place
@@ -139,9 +167,11 @@ replacement, and the submission will list each one that moved.
 
 ## Files
 - `tagteam/cockpit_api.py`, `tagteam/server.py`
+- `tagteam/parser.py`, `tagteam/cycle.py` (report a skipped line and a failed notes read; nothing they print
+  or write changes)
 - `tagteam/data/web/cockpit.js`, `cockpit.html`, `cockpit.css`
 - `tests/test_cockpit_review.py` (new), `tests/test_cockpit_activity.py`, `tests/test_cockpit_api.py`,
-  `tests/test_server_cockpit.py`
+  `tests/test_server_cockpit.py`, `tests/test_parser.py`
 - `CLAUDE.md` (architecture note), `docs/roadmap.md`, this file
 - `docs/phases/lead-composer-keys.md`: records the arbiter's Brave check, made after that phase closed
 
@@ -153,19 +183,26 @@ replacement, and the submission will list each one that moved.
    whose note cannot be read gives `unknown`. An ordinary note answers nothing. Equal times pair nothing.
 3. Gate: pass, bounce, bounce cap, could not complete, skipped tests, an unknown line, no gate, and a gate
    older than an amendment. The two real "could not complete" entries in this repo are fixtures.
-4. A failed read, a record behind its cycle, and an approved cycle without its approval each give
-   `ok: false`. A new cycle without a review gives `ok: true`.
+4. Incomplete: a failed read; a record behind its cycle; a damaged `NEED_HUMAN` line under `needs-human`;
+   a missing `REQUEST_CHANGES` under the lead's turn; an approval missing from an approved cycle; a damaged
+   line in an earlier round. Complete: a new cycle without a review; a gate bounce; automatic escalation,
+   and its answer to either role; a question re-armed to either role; a ruling after each kind of stop.
 5. Every recorded cycle in this repo's `docs/handoffs/` derives without an error, and no text is lost.
 
 **Page (the shipped page in Chromium, network stubbed)**
 6. A terminal review with no activity shows the whole decision, its gate line and "No captured log".
 7. A failed attempt then an approved retry: the first stays failed, only the second carries the approval.
+   Overlapping attempts, a missing duration and an arbiter's ruling put no verdict on any attempt. A sent
+   terminal command reads "Waiting for review", a running attempt "Review in progress".
 8. Opening a running log does not move the decision. Following starts only at that log's end, and stops
    on scrolling away, folding and completion.
 9. A new decision: replaces the old one in an untouched lane; in a touched one nothing moves, the button
    appears, and pressing it lands on the first line. Selection and focus survive a refresh.
-10. A failed refresh keeps the record and says so. An older answer arriving late is dropped. A cycle
-    switch shows nothing from the previous cycle.
+10. A failed refresh keeps the record and says so. Question and answer shown, then a failed notes read:
+    the answer stays, marked stale, and a decision that arrives with that read is shown. Recovery clears
+    the warning. A first load without notes says the answer is unknown. A damaged first load never says "No
+    reviews yet". An older answer arriving late is dropped. A cycle switch shows nothing from the previous
+    cycle.
 11. Text containing HTML is shown as text. A long path and the longest recorded review (6,554 characters)
     cause no horizontal scroll at 1440, 960 and 420 px.
 12. Each control is reachable by keyboard, with a visible focus style.
@@ -174,8 +211,5 @@ replacement, and the submission will list each one that moved.
 them. The submission will say what was not exercised. The measure of success comes later and is the
 arbiter's: over the next few reviews, what still made him switch to iTerm2.
 
-## Questions for the reviewer
-1. Attribution by time window needs both `started_at` and `ended_at`. If either is missing, the attempt
-   gets no verdict chip. I prefer a missing chip to a wrong one.
-2. Is this one phase? The server record could ship first by itself, but it changes nothing visible, so I
-   would keep them together and review the server half first.
+## Settled in review (round 1)
+One phase; the server derivation is reviewed first. An attempt with a missing time gets no verdict chip.
