@@ -8,13 +8,17 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 92: The reviewer lane shows the review (reviewer-view)
+- **Status:** In progress (planning)
+- **Description:** Show the recorded decision, its author and time, the full text and the gate result in the reviewer lane, with turn logs folded. Reviews made in a terminal appear too, which they do not today. The server derives the record from the cycle files; the page presents it. Builds the direction approved in Phase 90. See `docs/phases/reviewer-view.md`.
+
 ### Phase 91: Enter sends in the lead composer (lead-composer-keys)
-- **Status:** ✅ Complete. Impl approved round 2 (2026-12-24); gate: 2,915 passed, 7 skipped at `eb11200`. A real clipboard paste, a real input method and a message to a live lead were not tried.
+- **Status:** ✅ Complete. Impl approved round 2 (2026-12-24); gate: 2,915 passed, 7 skipped at `eb11200`. Merged (PR #81). The arbiter tried it in Brave before the merge and reported that it works. A real input method was not reported on.
 - **Description:** Plain Enter sends the lead message and Shift+Enter adds a line, with one eligibility check for the keys and the button, one request per intentional send, and drafts kept on refusal or error. Front end only. See `docs/phases/lead-composer-keys.md`.
 
 ### Phase 90: Verifying a review beside iTerm2 (reviewer-view-direction)
 - **Status:** ✅ Complete (research only). Claude approved the plan in round 2 on 2026-12-24. No implementation cycle.
-- **Next:** Phase 91 takes the keyboard change. Then plan the reviewer view separately, from [the approved direction](phases/reviewer-view-direction.md) and the local prototype `.tagteam/examples/review-view.html`. Claude leads and Codex reviews again; the gatekeeper and briefer settings are restored.
+- **Next:** Phase 91 takes the keyboard change. Phase 92 builds the reviewer view, from [the approved direction](phases/reviewer-view-direction.md) and the local prototype `.tagteam/examples/review-view.html`. Claude leads and Codex reviews again; the gatekeeper and briefer settings are restored.
 - **Description:** Review the Phase 89 prototype, settle the open choices and record the arbiter's verification and Enter-to-send needs. See `docs/phases/reviewer-view-direction.md`.
 
 ### Phase 89: What the cockpit should be beside the terminal (cockpit-beside-terminal)

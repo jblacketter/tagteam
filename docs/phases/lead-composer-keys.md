@@ -4,7 +4,7 @@
 - [x] Planning: approved round 1 (2026-12-24)
 - [x] Implementation
 - [x] Implementation Review: approved round 2 (2026-12-24); gate: 2,915 passed, 7 skipped at `eb11200`
-- [ ] Complete
+- [x] Complete: merged (PR #81, 2026-12-24)
 
 ## Summary
 In the cockpit, plain Enter in the lead's message box sends the message and Shift+Enter adds a line.
@@ -112,8 +112,9 @@ Impl review round 1 found that an answer cut off after its headers read as succe
 disabled after `/api/lead/new`. Fixed there and in `/send`, with regressions.
 
 Checked with real key events in headless Brave against a stubbed network: Shift+Enter, a multi-line
-insert, Enter during composition, Enter and held repeats. Not checked: a real clipboard paste, a real
-input method, and a message to a live lead.
+insert, Enter during composition, Enter and held repeats. After the close, the arbiter tried it in his own
+Brave (asked to add a line, paste, and send one message to the live lead) and reported that it works.
+A real input method was not reported on.
 
 ```
 Phase report: lead-composer-keys: plan approved r1 · impl approved r2
