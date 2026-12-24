@@ -1,0 +1,16 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 1,
+  "phase": "atomic-watcher-pidfile",
+  "type": "impl",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-24",
+  "baseline": {
+    "sha": "81a75b6587357adf2b748430bf103cb998d76c1c",
+    "dirty_paths": [],
+    "captured_at": "2026-12-24T07:05:54.744971+00:00",
+    "source": "impl-init-fallback"
+  }
+}

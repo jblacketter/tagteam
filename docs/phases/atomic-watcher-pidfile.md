@@ -3,7 +3,7 @@
 ## Status
 - [x] Planning (arbiter's request, 2026-12-23; no plan cycle, a small change noted in the backlog during Phase 80)
 - [x] Implementation
-- [ ] Implementation Review
+- [x] Implementation Review: approved round 1 (2026-12-23); gate: 2,813 passed, 7 skipped at `81a75b6`
 - [ ] Complete
 
 ## Summary
