@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 86: The watcher pidfile is replaced atomically (atomic-watcher-pidfile)
-- **Status:** In review (implementation). See `docs/phases/atomic-watcher-pidfile.md`.
+- **Status:** Impl approved round 1 (2026-12-23); gate: 2,813 passed, 7 skipped at `81a75b6`. Windows not exercised. See `docs/phases/atomic-watcher-pidfile.md`.
 - **Description:** `write_pidfile()` truncated `.tagteam/watcher.json` before writing it, while its readers take no lock. A write killed or failing half way left a file that does not parse and cost the previous record. Use Phase 80's atomic writer. Not seen failing; found by reading the code during Phase 80.
 
 ### Phase 85: The gate runs the suite in parallel (parallel-gate)
