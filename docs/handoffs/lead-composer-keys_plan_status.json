@@ -1,0 +1,25 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 1,
+  "phase": "lead-composer-keys",
+  "type": "plan",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-24",
+  "baseline": {
+    "sha": "bb19421d5b8ade94dc5d10811f98838d37e4c0d8",
+    "dirty_paths": [],
+    "captured_at": "2026-12-24T20:10:47.152524+00:00",
+    "source": "plan-init"
+  },
+  "impl_boundary": {
+    "sha": "bb19421d5b8ade94dc5d10811f98838d37e4c0d8",
+    "dirty": {
+      "docs/handoffs/lead-composer-keys_plan_rounds.jsonl": "69623e4ddb6b510559d45ceb3e9b1adbd0e7d1d0d44bf665b59d6ef7f309c4a1",
+      "docs/handoffs/lead-composer-keys_plan_status.json": "b2df02c52ec9ed9bcdea1c161cd1a2e6ba83ef98b32d4051c5438ed8f19cb24b"
+    },
+    "captured_at": "2026-12-24T20:11:17.012570+00:00",
+    "source": "plan-approve"
+  }
+}
