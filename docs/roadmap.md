@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 94: Since I last looked (since-last-looked)
-- **Status:** In progress. Plan approved round 2 (2026-12-24); implementation in review.
+- **Status:** In progress. Impl approved round 2 (2026-12-24); gate: 3,122 passed, 7 skipped at `4d90491`. The arbiter tries it before the merge.
 - **Description:** One line in the cockpit that says which reviews, questions and escalations were recorded since the arbiter last cleared it, in any phase, with the full texts behind it. The first of the ideas from the Phase 89 research, chosen by the arbiter on 2026-12-24. See `docs/phases/since-last-looked.md`.
 
 ### Phase 93: Two small cockpit fixes (cockpit-small-fixes)
