@@ -699,6 +699,8 @@ function toast() {}
 function act() {}
 function refreshAll() {}
 function showTab() {}
+function rowTopIn() { return 0; }      // no layout here: scrolling is tested in Chromium
+function atBottom() { return true; }
 function loadLead() { return Promise.resolve(); }
 function leadStreamPath(cid) { return '/api/lead/' + cid + '/events'; }
 var LEAD = { lines: {}, cursor: {} };
@@ -834,8 +836,10 @@ class TestLanesBehaviour:
     def test_reviewer_lane_ascending_streams_and_gets_its_verdict(self):
         res = _run_activity_harness(r"""
 NOW = { agents: { lead: 'Claude', reviewer: 'Codex' } };
+function decided(round, action, ts, text) { return { round: round, submissions: [], gate: null, events: [{ kind: 'decision', action: action, by: 'Codex', ts: ts, text: text, state: null }] }; }
+function whole(reviews) { return { complete: true, problems: [], notes_ok: true, roster: {}, cycle: {}, reviews: reviews }; }
 function item(id, role, kind, status, started, round, extra) { var o = { id: id, kind: kind, role: role, agent: role === 'reviewer' ? 'Codex' : (role === 'lead' ? 'Claude' : null), status: status, started_at: started, ref: { log: id }, stem: id, age_s: 1, duration_ms: 1000, round: round, phase: 'feat', type: 'impl' }; Object.keys(extra || {}).forEach(function (k) { o[k] = extra[k]; }); return o; }
-CYCLE_ID = 'feat_impl'; setVerdictCycle(CYCLE_ID); setLaneCycle(CYCLE_ID);
+CYCLE_ID = 'feat_impl'; setLaneCycle(CYCLE_ID);
 var rl = $('reviewer-timeline'), ll = $('lead-timeline');
 // two rounds arrive newest-first from the API; the lane must be ascending
 [item('turn:rev-r2', 'reviewer', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2),
@@ -845,13 +849,14 @@ var rl = $('reviewer-timeline'), ll = $('lead-timeline');
  item('turn:lead-r1', 'lead', 'cycle', 'finished', '2026-01-01T00:00:00+00:00', 1)].forEach(function (it) {
   upsertRow(ACT, it); if (inReviewerLane(it)) upsertRow(RLANE, it); if (inLeadLane(it)) upsertRow(LLANE, it); if (inChecks(it)) upsertRow(CHECKS, it);
 });
-var revOrder = rl.children.map(function (r) { return r.dataset.id; });
+var revOrder = rl.children.map(function (r) { return r.dataset.id; });       // before the record is read: the lane itself
 var leadOrder = ll.children.map(function (r) { return r.dataset.id; });
 var running = RLANE.rows['turn:rev-r2']; var runningNode = running.row;
+openBlock(running, false);                                      // Phase 92: a log opens only when asked here
 appendActLine(running, '[codex] reading the diff');
 // the rounds arrive: round 1 was REQUEST_CHANGES, round 2 approves once it ends
-applyRounds('feat_impl', [{ round: 1, entries: [{ role: 'reviewer', action: 'REQUEST_CHANGES', content: 'Please fix the postal code case.' }] },
-                          { round: 2, entries: [{ role: 'reviewer', action: 'APPROVE', content: 'Approved.' }] }]);
+applyReview('feat_impl', whole([decided(1, 'REQUEST_CHANGES', '2026-01-01T00:05:00.500+00:00', 'Please fix the postal code case.'),
+                                decided(2, 'APPROVE', '2026-01-01T00:20:00.500+00:00', 'Approved.')]));
 var v1 = RLANE.rows['turn:rev-r1'].verdictEl.textContent;
 var v2running = RLANE.rows['turn:rev-r2'].verdictEl.textContent;   // still running: no verdict yet
 var gateV = CHECKS.rows['turn:gate-r2'].verdictEl.textContent; renderChecks();
@@ -862,7 +867,7 @@ var v2 = RLANE.rows['turn:rev-r2'].verdictEl.textContent;
 toggleActText(RLANE.rows['turn:rev-r1']);
 var RESULT = { revOrder: revOrder, leadOrder: leadOrder, v1: v1, v2running: v2running, gateV: gateV, v2: v2,
                sameNode: RLANE.rows['turn:rev-r2'].row === runningNode, lines: RLANE.rows['turn:rev-r2'].lines,
-               foot: rl.children[rl.children.length - 1].dataset.id, text: RLANE.rows['turn:rev-r1'].textEl.textContent,
+               inCard: RLANE.rows['turn:rev-r2'].row.parentNode === REVIEW.cards[2].turns, text: RLANE.rows['turn:rev-r1'].textEl.textContent,
                chips: chips, stripHidden: $('lane-checks').classList.contains('hidden'), gateInRev: !!RLANE.rows['turn:gate-r2'],
                actCount: Object.keys(ACT.rows).length, revCount: Object.keys(RLANE.rows).length, leadCount: Object.keys(LLANE.rows).length };
 """)
@@ -872,7 +877,7 @@ var RESULT = { revOrder: revOrder, leadOrder: leadOrder, v1: v1, v2running: v2ru
         assert res["leadOrder"] == ["turn:lead-r1", "turn:lead-r2"]                    # only the lead's turns, ascending
         assert res["v1"] == "changes requested" and res["v2running"] == "" and res["gateV"] == "passed"
         assert res["v2"] == "approved" and res["sameNode"] is True and res["lines"] == ["[codex] reading the diff"]
-        assert res["foot"] == "turn:rev-r2" and res["text"] == "Please fix the postal code case."
+        assert res["inCard"] is True and res["text"] == "Please fix the postal code case."
         assert (res["actCount"], res["revCount"], res["leadCount"]) == (5, 2, 2)      # role split: nothing crosses lanes
 
     def test_lead_lane_merges_chat_and_turns_in_time_without_wiping(self):
@@ -962,7 +967,8 @@ class TestReviewerLanePerCycle:
     _ITEM = r"""
 function rev(id, phase, type, round, started) { return { id: id, kind: 'cycle', role: 'reviewer', agent: 'Codex', status: 'finished', started_at: started, ref: { log: id }, stem: id, age_s: 1, duration_ms: 1000, round: round, phase: phase, type: type }; }
 function vis(store) { return Object.keys(store.rows).filter(function (id) { return !store.rows[id].row.classList.contains('hidden'); }).sort(); }
-function useCycle(c) { CYCLE_ID = c; setVerdictCycle(c); setLaneCycle(c); }
+function useCycle(c) { CYCLE_ID = c; setLaneCycle(c); }
+function whole(reviews) { return { complete: true, problems: [], notes_ok: true, roster: {}, cycle: {}, reviews: reviews }; }
 """
 
     def test_scope_empty_state_and_toggle(self):
@@ -973,6 +979,8 @@ upsertRow(RLANE, rev('turn:a2', 'alpha', 'impl', 2, '2026-01-01T00:10:00+00:00')
 renderReviewerLaneScope();
 var onA = { vis: vis(RLANE), btnHidden: $('btn-reviewer-last').classList.contains('hidden'), emptyHidden: $('reviewer-empty').classList.contains('hidden') };
 useCycle('beta_plan');                                      // a new cycle: blank by default
+var unread = $('reviewer-empty').textContent;               // Phase 92: "No reviews yet" needs a record that was read
+applyReview('beta_plan', whole([]));
 var onB = { vis: vis(RLANE), btnHidden: $('btn-reviewer-last').classList.contains('hidden'), btn: $('btn-reviewer-last').textContent,
             empty: $('reviewer-empty').textContent, emptyHidden: $('reviewer-empty').classList.contains('hidden') };
 toggleLastSession();
@@ -982,10 +990,12 @@ upsertRow(RLANE, rev('turn:b1', 'beta', 'plan', 1, '2026-01-01T01:00:00+00:00'))
 upsertRow(RLANE, rev('turn:a1', 'alpha', 'impl', 1, '2026-01-01T00:00:00+00:00'));
 var afterPatch = vis(RLANE);
 useCycle('gamma_impl');                                     // switching again hides earlier rows again
+applyReview('gamma_impl', whole([]));
 var onC = { vis: vis(RLANE), btn: $('btn-reviewer-last').textContent, empty: $('reviewer-empty').textContent };
-var RESULT = { onA: onA, onB: onB, shown: shown, afterPatch: afterPatch, onC: onC };
+var RESULT = { unread: unread, onA: onA, onB: onB, shown: shown, afterPatch: afterPatch, onC: onC };
 """)
         assert res["onA"] == {"vis": ["turn:a1", "turn:a2"], "btnHidden": True, "emptyHidden": True}
+        assert res["unread"] == "Reading the review record…"
         assert res["onB"]["vis"] == [] and res["onB"]["btnHidden"] is False and res["onB"]["btn"] == "Show last session"
         assert res["onB"]["empty"] == "No reviews yet for beta · plan." and res["onB"]["emptyHidden"] is False
         assert res["shown"]["vis"] == ["turn:a1", "turn:a2"] and res["shown"]["btn"] == "Hide last session"
@@ -995,25 +1005,26 @@ var RESULT = { onA: onA, onB: onB, shown: shown, afterPatch: afterPatch, onC: on
 
     def test_verdict_cache_is_bound_to_its_cycle(self):
         res = _run_activity_harness(self._ITEM + r"""
-var A = [{ round: 1, entries: [{ role: 'reviewer', action: 'REQUEST_CHANGES', content: 'A says fix' }] }];
-var B = [{ round: 1, entries: [{ role: 'reviewer', action: 'APPROVE', content: 'B approves' }] }];
+function one(action, ts, text) { return whole([{ round: 1, submissions: [], gate: null, events: [{ kind: 'decision', action: action, by: 'Codex', ts: ts, text: text, state: null }] }]); }
+var A = one('REQUEST_CHANGES', '2026-01-01T00:00:00.500+00:00', 'A says fix');
+var B = one('APPROVE', '2026-01-01T01:00:00.500+00:00', 'B approves');
 function chip(id) { return RLANE.rows[id].verdictEl.textContent; }
 useCycle('alpha_impl');
 upsertRow(RLANE, rev('turn:a1', 'alpha', 'impl', 1, '2026-01-01T00:00:00+00:00'));
-var appliedA = applyRounds('alpha_impl', A);
+var appliedA = applyReview('alpha_impl', A);
 var aChip = chip('turn:a1');
 useCycle('beta_impl');
 upsertRow(RLANE, rev('turn:b1', 'beta', 'impl', 1, '2026-01-01T01:00:00+00:00'));
 var beforeB = chip('turn:b1');                               // B has not loaded: no chip (never A's round 1)
 var aAfterSwitch = chip('turn:a1');                          // A's row lost its chip with its cache
-var lateA = applyRounds('alpha_impl', A);                    // a slow A response lands after the switch
+var lateA = applyReview('alpha_impl', A);                    // a slow A response lands after the switch
 var afterLateA = chip('turn:b1');
-var appliedB = applyRounds('beta_impl', B);
+var appliedB = applyReview('beta_impl', B);
 var bChip = chip('turn:b1'), aChipOnB = chip('turn:a1');
-var staleAgain = applyRounds('alpha_impl', A);               // out of order: B, then a stale A
+var staleAgain = applyReview('alpha_impl', A);               // out of order: B, then a stale A
 var RESULT = { appliedA: appliedA, aChip: aChip, beforeB: beforeB, aAfterSwitch: aAfterSwitch, lateA: lateA,
                afterLateA: afterLateA, appliedB: appliedB, bChip: bChip, aChipOnB: aChipOnB, staleAgain: staleAgain,
-               bStill: chip('turn:b1'), cache: ROUNDS.cycle };
+               bStill: chip('turn:b1'), cache: REVIEW.cycle };
 """)
         assert res["appliedA"] is True and res["aChip"] == "changes requested"
         assert res["beforeB"] == "" and res["aAfterSwitch"] == ""
@@ -1025,7 +1036,7 @@ var RESULT = { appliedA: appliedA, aChip: aChip, beforeB: beforeB, aAfterSwitch:
         html = (WEB / "cockpit.html").read_text(encoding="utf-8")
         js = (WEB / "cockpit.js").read_text(encoding="utf-8")
         assert 'id="btn-reviewer-last"' in html and "Show last session" in html
-        assert "ROUNDS_BY_N" not in js
+        assert "ROUNDS_BY_N" not in js and "applyRounds" not in js        # Phase 92: one record, derived server-side
         assert "$('btn-reviewer-last').addEventListener('click'" in js
 
 
@@ -1433,8 +1444,10 @@ def _run_68b(js_body: str) -> dict:
 
 
 class TestTurnBlocks:
+    """Phase 92: these rules are the LEAD lane's (newest opens by itself, output is followed), so the examples
+    are lead turns. The reviewer lane's own rules are in tests/test_cockpit_review.py."""
     SETUP = r"""
-      CYCLE_ID = 'feat_impl'; setVerdictCycle(CYCLE_ID); setLaneCycle(CYCLE_ID);
+      CYCLE_ID = 'feat_impl'; setLaneCycle(CYCLE_ID);
       var rl = $('reviewer-timeline'), ll = $('lead-timeline'); grow(rl); grow(ll);
     """
 
@@ -1442,23 +1455,23 @@ class TestTurnBlocks:
         r = _run_68b(self.SETUP + r"""
           TAILS['rev-r1'] = { lines: ['old 1', 'old 2'], path: '/p/.tagteam/turns/rev-r1.log' };
           TAILS['rev-r2'] = { lines: ['new 1'], path: '/p/.tagteam/turns/rev-r2.log' };
-          upsertRow(RLANE, item('turn:rev-r1', 'reviewer', 'cycle', 'finished', '2026-01-01T00:05:00+00:00', 1));
-          upsertRow(RLANE, item('turn:rev-r2', 'reviewer', 'cycle', 'finished', '2026-01-01T00:20:00+00:00', 2));
-          applyBlockPolicy(RLANE);
+          upsertRow(LLANE, item('turn:rev-r1', 'lead', 'cycle', 'finished', '2026-01-01T00:05:00+00:00', 1));
+          upsertRow(LLANE, item('turn:rev-r2', 'lead', 'cycle', 'finished', '2026-01-01T00:20:00+00:00', 2));
+          applyLeadPolicy();
           var RESULT = {};
           DONE = Promise.resolve().then(function () { return Promise.resolve(); }).then(function () {
-            var a = RLANE.rows['turn:rev-r1'], b = RLANE.rows['turn:rev-r2'];
+            var a = LLANE.rows['turn:rev-r1'], b = LLANE.rows['turn:rev-r2'];
             RESULT.first = { r1: [a.folded, streamOf(a)], r2: [b.folded, streamOf(b)] };
             // a third turn starts: it opens and streams; the one before it folds and drops its stream
-            upsertRow(RLANE, item('turn:rev-r3', 'reviewer', 'cycle', 'running', '2026-01-01T00:30:00+00:00', 3));
-            applyBlockPolicy(RLANE);
-            var c = RLANE.rows['turn:rev-r3'];
+            upsertRow(LLANE, item('turn:rev-r3', 'lead', 'cycle', 'running', '2026-01-01T00:30:00+00:00', 3));
+            applyLeadPolicy();
+            var c = LLANE.rows['turn:rev-r3'];
             emit(SOURCES[SOURCES.length - 1], 'line', { id: 10, text: 'live 1' });
             RESULT.then = { r2: [b.folded, b.box.children.length, b.lines.length], r3: [c.folded, streamOf(c)] };
             foldBlock(c, true);                                    // a refresh-driven fold of a RUNNING block: refused
             RESULT.runningStays = [c.folded, streamOf(c)];
             // the arbiter opens an earlier one: it stays open through the next policy pass
-            toggleActLines(a); applyBlockPolicy(RLANE);
+            toggleActLines(a); applyLeadPolicy();
             return Promise.resolve().then(function () { RESULT.userOpened = [a.folded, streamOf(a)]; });
           });
         """)
@@ -1471,8 +1484,8 @@ class TestTurnBlocks:
         r = _run_68b(self.SETUP + r"""
           // (a) a finished block whose tail answers only AFTER it was folded
           var release; TAILS['rev-r1'] = function () { return new Promise(function (ok) { release = function () { ok({ ok: true, body: { lines: ['late a', 'late b'], path: '/p/x.log' } }); }; }); };
-          upsertRow(RLANE, item('turn:rev-r1', 'reviewer', 'cycle', 'finished', '2026-01-01T00:05:00+00:00', 1));
-          var a = RLANE.rows['turn:rev-r1'];
+          upsertRow(LLANE, item('turn:rev-r1', 'lead', 'cycle', 'finished', '2026-01-01T00:05:00+00:00', 1));
+          var a = LLANE.rows['turn:rev-r1'];
           openBlock(a, false); foldBlock(a, false);
           var RESULT = {};
           DONE = Promise.resolve().then(function () { release(); return Promise.resolve().then(function () { return Promise.resolve(); }); }).then(function () {
@@ -1487,10 +1500,10 @@ class TestTurnBlocks:
           }).then(function () {
             RESULT.open2 = streamOf(a);
             // (b) a running block: a line and the end frame that arrive after the fold change nothing
-            upsertRow(RLANE, item('turn:rev-r2', 'reviewer', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2));
-            var b = RLANE.rows['turn:rev-r2']; var src = SOURCES[SOURCES.length - 1];
+            upsertRow(LLANE, item('turn:rev-r2', 'lead', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2));
+            var b = LLANE.rows['turn:rev-r2']; var src = SOURCES[SOURCES.length - 1];
             emit(src, 'line', { id: 1, text: 'one' }); emit(src, 'line', { id: 2, text: 'two' });
-            var handlers = STREAMS['log:rev-r2'].handlers.line['rlane:turn:rev-r2'];     // a frame already dispatched to the old handler
+            var handlers = STREAMS['log:rev-r2'].handlers.line['llane:turn:rev-r2'];     // a frame already dispatched to the old handler
             foldBlock(b, false);
             handlers({ id: 3, text: 'three (late)' });
             RESULT.lateLine = [b.folded, b.box.children.length, b.lines.length];
@@ -1513,9 +1526,9 @@ class TestTurnBlocks:
         reopen must not reset that consumer, must not duplicate lines, and a
         REPLAYED end must not re-trigger the turn-end refresh."""
         r = _run_68b(self.SETUP + r"""
-          var it = item('turn:rev-r2', 'reviewer', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2);
-          upsertRow(ACT, it); upsertRow(RLANE, it);
-          var act = ACT.rows['turn:rev-r2'], b = RLANE.rows['turn:rev-r2'];
+          var it = item('turn:rev-r2', 'lead', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2);
+          upsertRow(ACT, it); upsertRow(LLANE, it);
+          var act = ACT.rows['turn:rev-r2'], b = LLANE.rows['turn:rev-r2'];
           var n0 = SOURCES.length, src = SOURCES[SOURCES.length - 1];
           emit(src, 'line', { id: 1, text: 'one' }); emit(src, 'line', { id: 2, text: 'two' });
           foldBlock(b, false);
@@ -1534,9 +1547,9 @@ class TestTurnBlocks:
 
     def test_a_replayed_end_does_not_retrigger_the_refresh(self):
         r = _run_68b(self.SETUP + r"""
-          var it = item('turn:rev-r2', 'reviewer', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2);
-          upsertRow(ACT, it); upsertRow(RLANE, it);
-          var b = RLANE.rows['turn:rev-r2'], src = SOURCES[SOURCES.length - 1];
+          var it = item('turn:rev-r2', 'lead', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2);
+          upsertRow(ACT, it); upsertRow(LLANE, it);
+          var b = LLANE.rows['turn:rev-r2'], src = SOURCES[SOURCES.length - 1];
           emit(src, 'line', { id: 1, text: 'one' });
           foldBlock(b, false);
           STREAMS['log:rev-r2'].buffer.push({ type: 'end', data: { id: '1:end' } });   // the stream ended while folded; ACT keeps the key alive
@@ -1548,8 +1561,8 @@ class TestTurnBlocks:
 
     def test_cap_for_a_running_cycle_block_with_the_honest_note(self):
         r = _run_68b(self.SETUP + r"""
-          var it = item('turn:rev-r2', 'reviewer', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2, { log_path: '/p/.tagteam/turns/rev-r2.log' });
-          upsertRow(RLANE, it); var b = RLANE.rows['turn:rev-r2'], src = SOURCES[SOURCES.length - 1];
+          var it = item('turn:rev-r2', 'lead', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2, { log_path: '/p/.tagteam/turns/rev-r2.log' });
+          upsertRow(LLANE, it); var b = LLANE.rows['turn:rev-r2'], src = SOURCES[SOURCES.length - 1];
           for (var i = 0; i < 2050; i++) emit(src, 'line', { id: i, text: 'L' + i });
           var kids = b.box.children;
           var RESULT = { kept: b.lines.length, dom: kids.length, note: kids[0].textContent, noteCls: kids[0].className,
@@ -1563,8 +1576,8 @@ class TestTurnBlocks:
         r = _run_68b(self.SETUP + r"""
           var lines = []; for (var i = 0; i < 2000; i++) lines.push('T' + i);
           TAILS['rev-r1'] = { lines: lines, path: '/p/.tagteam/turns/rev-r1.log' };
-          upsertRow(RLANE, item('turn:rev-r1', 'reviewer', 'cycle', 'finished', '2026-01-01T00:05:00+00:00', 1));
-          var a = RLANE.rows['turn:rev-r1']; openBlock(a, false);
+          upsertRow(LLANE, item('turn:rev-r1', 'lead', 'cycle', 'finished', '2026-01-01T00:05:00+00:00', 1));
+          var a = LLANE.rows['turn:rev-r1']; openBlock(a, false);
           var RESULT = {};
           DONE = Promise.resolve().then(function () { return Promise.resolve(); }).then(function () {
             RESULT = { url: FETCHES[FETCHES.length - 1], note: a.box.children[0].textContent, dom: a.box.children.length };
@@ -1575,21 +1588,21 @@ class TestTurnBlocks:
 
     def test_following_is_the_readers_intent_and_scrolling_back_holds_their_line(self):
         r = _run_68b(self.SETUP + r"""
-          upsertRow(RLANE, item('turn:rev-r2', 'reviewer', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2));
-          var b = RLANE.rows['turn:rev-r2'], src = SOURCES[SOURCES.length - 1];
-          function cue() { return !$('reviewer-new').classList.contains('hidden'); }
-          function top() { var f = firstVisibleLine(rl); return f ? f.node.textContent + '+' + f.delta : null; }
+          upsertRow(LLANE, item('turn:rev-r2', 'lead', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2));
+          var b = LLANE.rows['turn:rev-r2'], src = SOURCES[SOURCES.length - 1];
+          function cue() { return !$('lead-new').classList.contains('hidden'); }
+          function top() { var f = firstVisibleLine(ll); return f ? f.node.textContent + '+' + f.delta : null; }
           for (var i = 0; i < 30; i++) emit(src, 'line', { id: i, text: 'L' + i });
-          var following = { atFoot: rl.scrollTop === rl.scrollHeight, cue: cue() };
+          var following = { atFoot: ll.scrollTop === ll.scrollHeight, cue: cue() };
           // a block opening / a header patch changes the height with NO scroll event: still following, no cue
           patchActRow(b); emit(src, 'line', { id: 30, text: 'L30' });
-          var stillFollowing = { atFoot: rl.scrollTop === rl.scrollHeight, cue: cue() };
+          var stillFollowing = { atFoot: ll.scrollTop === ll.scrollHeight, cue: cue() };
           // the reader scrolls back (a real scroll event): held on their line while output arrives
-          rl.scrollTop = 205; onLaneScroll(rl); var before = top();
+          ll.scrollTop = 205; onLaneScroll(ll); var before = top();
           for (var j = 31; j < 40; j++) emit(src, 'line', { id: j, text: 'L' + j });
-          var held = { before: before, after: top(), cue: cue(), follows: laneFollows(rl) };
-          rl.scrollTop = rl.scrollHeight - rl.clientHeight; onLaneScroll(rl);          // back at the foot
-          var RESULT = { following: following, stillFollowing: stillFollowing, held: held, caughtUp: { cue: cue(), follows: laneFollows(rl) } };
+          var held = { before: before, after: top(), cue: cue(), follows: laneFollows(ll) };
+          ll.scrollTop = ll.scrollHeight - ll.clientHeight; onLaneScroll(ll);          // back at the foot
+          var RESULT = { following: following, stillFollowing: stillFollowing, held: held, caughtUp: { cue: cue(), follows: laneFollows(ll) } };
         """)
         assert r["following"] == {"atFoot": True, "cue": False}
         assert r["stillFollowing"] == {"atFoot": True, "cue": False}
@@ -1598,17 +1611,17 @@ class TestTurnBlocks:
 
     def test_when_the_cap_trims_the_readers_line_the_view_rests_on_the_oldest_kept_line(self):
         r = _run_68b(self.SETUP + r"""
-          upsertRow(RLANE, item('turn:rev-r2', 'reviewer', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2));
-          var b = RLANE.rows['turn:rev-r2'], src = SOURCES[SOURCES.length - 1];
+          upsertRow(LLANE, item('turn:rev-r2', 'lead', 'cycle', 'running', '2026-01-01T00:20:00+00:00', 2));
+          var b = LLANE.rows['turn:rev-r2'], src = SOURCES[SOURCES.length - 1];
           for (var i = 0; i < 2000; i++) emit(src, 'line', { id: i, text: 'L' + i });
-          function top() { var f = firstVisibleLine(rl); return f ? f.node.textContent : null; }
-          rl.scrollTop = rowTopIn(rl, b.box.children[5]); onLaneScroll(rl);          // reading L5
+          function top() { var f = firstVisibleLine(ll); return f ? f.node.textContent : null; }
+          ll.scrollTop = rowTopIn(ll, b.box.children[5]); onLaneScroll(ll);          // reading L5
           var reading = top();
           for (var j = 2000; j < 2003; j++) emit(src, 'line', { id: j, text: 'L' + j });   // L0..L2 trimmed: L5 survives
           var survived = top();
           for (var k = 2003; k < 2020; k++) emit(src, 'line', { id: k, text: 'L' + k });   // now L5 itself is trimmed
           var RESULT = { reading: reading, survived: survived, rests: top(), oldest: firstLineOf(b).textContent,
-                         atFoot: rl.scrollTop >= rl.scrollHeight - rl.clientHeight, cue: !$('reviewer-new').classList.contains('hidden') };
+                         atFoot: ll.scrollTop >= ll.scrollHeight - ll.clientHeight, cue: !$('lead-new').classList.contains('hidden') };
         """)
         assert r["reading"] == "L5" and r["survived"] == "L5"
         assert r["rests"] == r["oldest"] == "L20" and r["atFoot"] is False and r["cue"] is True
@@ -1679,7 +1692,8 @@ class TestOneStory:
             stalled: lanes(withH({ state: 'stalled', tone: 'danger', role: 'reviewer', text: 'Stalled: Codex is owed a turn and the watcher has stopped looking', age_s: 36 }))
           };
         """)
-        assert r["working"]["rev"][0] == "Codex is reviewing · round 2 · 61s" and "running" in r["working"]["rev"][1]
+        # Phase 92 (changed on purpose): the turn bar says who is reviewing; the reviewer's header repeats only trouble
+        assert r["working"]["rev"][0] == "" and "running" in r["working"]["rev"][1]
         assert r["working"]["lead"][0] == "waiting"
         for lane in (r["gate"]["lead"], r["gate"]["rev"], r["starting"]["rev"]):
             assert "gone" not in lane[1] and "disappeared" not in lane[0]
@@ -1794,22 +1808,22 @@ class TestLanesInARealBrowser:
 
     def test_a_cycle_block_follows_holds_and_survives_the_cap(self):
         r = _run_lanes_in_chromium(self.MEASURE + r"""
-          CYCLE_ID = 'feat_impl'; setVerdictCycle(CYCLE_ID); setLaneCycle(CYCLE_ID);
-          var list = $('reviewer-timeline');
-          upsertRow(RLANE, { id: 'turn:rev-r1', kind: 'cycle', role: 'reviewer', agent: 'Codex', status: 'running', started_at: '2026-01-01T00:05:00+00:00',
+          CYCLE_ID = 'feat_impl'; setLaneCycle(CYCLE_ID);
+          var list = $('lead-timeline');
+          upsertRow(LLANE, { id: 'turn:rev-r1', kind: 'cycle', role: 'lead', agent: 'Claude', status: 'running', started_at: '2026-01-01T00:05:00+00:00',
                              round: 1, phase: 'feat', type: 'impl', stem: 'rev-r1', ref: { log: 'x' }, age_s: 1 });
-          var rec = RLANE.rows['turn:rev-r1'], src = SOURCES[SOURCES.length - 1];
+          var rec = LLANE.rows['turn:rev-r1'], src = SOURCES[SOURCES.length - 1];
           for (var i = 0; i < 80; i++) emit(src, 'line', { id: i, text: text(i) });
           var cs = getComputedStyle(rec.box);
           var layout = { boxMax: cs.maxHeight, boxOverflow: cs.overflowY, laneScrolls: list.scrollHeight > list.clientHeight + 200,
                          boxScrolls: rec.box.scrollHeight > rec.box.clientHeight + 2 };
-          var following = { foot: atFoot(list), cue: cueShown('reviewer-new') };
+          var following = { foot: atFoot(list), cue: cueShown('lead-new') };
           // the reader scrolls back into the middle of a WRAPPED line; output keeps arriving
           var target = list.querySelectorAll('.bl')[40];
           list.scrollTop = rowTopIn(list, target) + 17; onLaneScroll(list);            // what the scroll event does
           var before = firstSeen(list);
           for (var j = 80; j < 110; j++) emit(src, 'line', { id: j, text: text(j) });
-          var held = { before: before, after: firstSeen(list), cue: cueShown('reviewer-new'), foot: atFoot(list) };
+          var held = { before: before, after: firstSeen(list), cue: cueShown('lead-new'), foot: atFoot(list) };
           // the cap rolls over while they read: older lines are trimmed ABOVE them — same line, same offset
           BLOCK_CAP = 100;
           for (var k = 110; k < 125; k++) emit(src, 'line', { id: k, text: text(k) });
@@ -1817,10 +1831,10 @@ class TestLanesInARealBrowser:
           // …until their own line is trimmed: the view rests on the oldest kept line, not at the foot
           for (var m = 125; m < 200; m++) emit(src, 'line', { id: m, text: text(m) });
           var oldest = firstLineOf(rec).textContent.split(' ')[0];
-          var trimmed = { seen: firstSeen(list), oldest: oldest, foot: atFoot(list), cue: cueShown('reviewer-new') };
-          $('reviewer-new').click();
+          var trimmed = { seen: firstSeen(list), oldest: oldest, foot: atFoot(list), cue: cueShown('lead-new') };
+          $('lead-new').click();
           var RESULT = { layout: layout, following: following, held: held, rolled: rolled, trimmed: trimmed,
-                         caughtUp: { foot: atFoot(list), cue: cueShown('reviewer-new') } };
+                         caughtUp: { foot: atFoot(list), cue: cueShown('lead-new') } };
         """)
         assert r["layout"] == {"boxMax": "none", "boxOverflow": "visible", "laneScrolls": True, "boxScrolls": False}   # one scroller
         assert r["following"] == {"foot": True, "cue": False}
@@ -1860,7 +1874,7 @@ class TestLeadLaneIsOneSequence:
     sequence with one open/fold policy, and a folded chat is one header line."""
 
     SETUP = TestChatBlocks.SETUP + r"""
-      CYCLE_ID = 'feat_impl'; setVerdictCycle(CYCLE_ID); setLaneCycle(CYCLE_ID);
+      CYCLE_ID = 'feat_impl'; setLaneCycle(CYCLE_ID);
       function state() { return leadBlocks().map(function (b) { return (b.chat ? 'chat#' + b.rec.turn.n : b.rec.item.id.replace('turn:', '')) + ':' + (b.rec.folded ? 'folded' : 'open'); }); }
       function cyc(id, status, mm) { return item('turn:' + id, 'lead', 'cycle', status, '2026-01-01T00:' + mm + ':00+00:00', 1); }
     """
@@ -1971,7 +1985,7 @@ class TestAGateNeverAsksForALog:
 class TestLeadLaneTurnoverInARealBrowser:
     def test_a_long_finished_chat_folds_to_one_line_under_a_newer_chat_and_a_newer_cycle_turn(self):
         r = _run_lanes_in_chromium(TestLanesInARealBrowser.MEASURE + r"""
-          CYCLE_ID = 'feat_impl'; setVerdictCycle(CYCLE_ID); setLaneCycle(CYCLE_ID);
+          CYCLE_ID = 'feat_impl'; setLaneCycle(CYCLE_ID);
           LEAD.cfg = { ok: true, agent: 'Claude' };
           var reply = []; for (var i = 0; i < 99; i++) reply.push('reply line ' + i);
           LEAD.conv = { id: 'c-1', turns: [{ n: 1, ts: '2026-01-01T00:10:00+00:00', user_text: 'a long question\nwith a second line', status: 'ok',

@@ -1442,7 +1442,7 @@ def _cli_status(args: list[str]) -> int:
 
 
 def tail_rounds(phase: str, cycle_type: str, n: int | None = None,
-                project_dir: str = ".") -> list[dict]:
+                project_dir: str = ".", report: dict | None = None) -> list[dict]:
     """Return the entries `cycle rounds` would print, optionally the last N.
 
     Same source order as the CLI: the merged per-round view from
@@ -1450,25 +1450,35 @@ def tail_rounds(phase: str, cycle_type: str, n: int | None = None,
     JSONL/DB entries from `read_rounds`. `n=None` returns everything;
     `n` larger than the list returns the whole list. Used by the headless
     orchestrator (Phase 31) to compose a bounded turn context.
+
+    Phase 92: pass a `report` dict to learn what this read left out:
+    `skipped_lines` (line numbers of the rounds file that are not entries)
+    and `notes_ok` (False when the arbiter's notes could not be read).
     """
     if n is not None and n < 1:
         raise ValueError("--tail must be >= 1")
     from tagteam.parser import read_cycle_rounds
-    entries = read_cycle_rounds(phase, cycle_type, project_dir=project_dir)
+    skipped: list[int] = []
+    entries = read_cycle_rounds(phase, cycle_type, project_dir=project_dir, skipped=skipped)
+    if report is not None:
+        report["skipped_lines"], report["notes_ok"] = skipped, True
     if not entries:
         entries = read_rounds(phase, cycle_type, project_dir)
     if not entries:
         return []
     entries = list(entries)
-    _attach_interjections(entries, phase, cycle_type, project_dir)
+    notes_ok = _attach_interjections(entries, phase, cycle_type, project_dir)
+    if report is not None:
+        report["notes_ok"] = notes_ok
     return entries[-n:] if n is not None else entries
 
 
 def _attach_interjections(entries: list[dict], phase: str, cycle_type: str,
-                          project_dir: str) -> None:
+                          project_dir: str) -> bool:
     """Phase 32: add an additive `interjections` list to each round dict
     (arbiter notes written while that round was current). Best-effort —
-    never raises; entries without a DB get empty lists."""
+    never raises; entries without a DB get empty lists. False when the notes
+    could not be read, so that "none" and "not known" can be told apart."""
     for e in entries:
         e.setdefault("interjections", [])
         e.setdefault("entries", [])
@@ -1481,9 +1491,9 @@ def _attach_interjections(entries: list[dict], phase: str, cycle_type: str,
         finally:
             conn.close()
     except Exception:
-        return
+        return False
     if not rows:
-        return
+        return True
     by_round: dict[int, list[dict]] = {}
     for r in rows:
         by_round.setdefault(int(r.get("round") or 0), []).append({
@@ -1499,6 +1509,7 @@ def _attach_interjections(entries: list[dict], phase: str, cycle_type: str,
             continue
         if rn in by_round:
             e["interjections"] = by_round[rn]
+    return True
 
 
 def _cli_rounds(args: list[str]) -> int:

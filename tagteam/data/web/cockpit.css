@@ -411,6 +411,33 @@ table.u th { color: var(--text-dim); font-weight: 500; }
 .lane.lead .lead-form:focus-within #lead-hint { display: inline; }
 .lane-new.hidden { display: none; }
 .lane.trouble { border-color: var(--warn); }
+/* Phase 92: the reviewer lane is for reading: prose size and measure, nothing clipped, no inner scroller */
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#reviewer-timeline { overflow-anchor: none; }     /* the page keeps the reader's line itself */
+.rv-warning { flex: 0 0 auto; padding: 6px 12px; border-bottom: 1px solid var(--line); color: var(--warn); font-size: 12.5px; overflow-wrap: anywhere; }
+.rv-cards, .rv-earlier-body { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.rv-cards { flex: 0 0 auto; }
+.rv-earlier-body { padding-top: 10px; }
+.rv-earlier > summary { cursor: pointer; color: var(--text-dim); font-size: 13px; width: fit-content; }
+.rv-card { min-width: 0; padding: 4px 4px 12px; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+.rv-card:last-child { border-bottom: 0; }
+.rv-word { margin: 0; font-size: 18px; line-height: 1.3; font-weight: 600; color: var(--text); }
+.rv-word.ok { color: var(--ok); } .rv-word.changes, .rv-word.warn { color: var(--warn); } .rv-word.run { color: var(--accent); }
+.rv-meta { margin-top: 2px; font-size: 13px; color: var(--text-dim); }
+.rv-gate { margin-top: 4px; font-size: 13px; color: var(--text-dim); }
+.rv-gate.warn { color: var(--warn); }
+.rv-links { display: flex; flex-wrap: wrap; gap: 4px 14px; margin-top: 4px; }
+.rv-event { margin-top: 12px; }
+.rv-label { font-size: 13px; font-weight: 600; color: var(--text-dim); margin-bottom: 4px; }
+.rv-text { max-width: 72ch; font-size: 14.5px; line-height: 1.6; white-space: pre-wrap; user-select: text; }
+.rv-note { margin-top: 6px; font-size: 13px; color: var(--warn); }
+.rv-logs { margin-top: 12px; }
+.rv-log-label { font-size: 12.5px; color: var(--muted); }
+.rv-turns { display: flex; flex-direction: column; gap: 6px; margin-top: 4px; }
+.rv-turns .act-head .kind { display: none; }       /* the card says which review it was */
+.feed-item { scroll-margin-top: 120px; }            /* a linked entry lands below the sticky header */
+@media (max-width: 1000px) { .feed-item { scroll-margin-top: 230px; } }
+.rv-earlier > summary:focus-visible, .rv-card .link-btn:focus-visible, .rv-head:focus-visible, .rv-label:focus-visible, .lane-new:focus-visible, .feed-item:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .lane.trouble .lane-state { color: var(--warn); }
 .lane-checks { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 8px 12px 0; background: var(--bg-2); }
 .lane-checks.hidden { display: none; }

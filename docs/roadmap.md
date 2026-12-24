@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 92: The reviewer lane shows the review (reviewer-view)
-- **Status:** In progress (planning)
+- **Status:** In progress (implementation review)
 - **Description:** Show the recorded decision, its author and time, the full text and the gate result in the reviewer lane, with turn logs folded. Reviews made in a terminal appear too, which they do not today. The server derives the record from the cycle files; the page presents it. Builds the direction approved in Phase 90. See `docs/phases/reviewer-view.md`.
 
 ### Phase 91: Enter sends in the lead composer (lead-composer-keys)

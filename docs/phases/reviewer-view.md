@@ -1,8 +1,8 @@
 # Phase 92: The reviewer lane shows the review
 
 ## Status
-- [ ] Planning
-- [ ] Implementation
+- [x] Planning: approved round 2 (2026-12-24)
+- [x] Implementation
 - [ ] Implementation Review
 - [ ] Complete
 
@@ -172,7 +172,7 @@ replacement, and the submission will list each one that moved.
 - `tagteam/data/web/cockpit.js`, `cockpit.html`, `cockpit.css`
 - `tests/test_cockpit_review.py` (new), `tests/test_cockpit_activity.py`, `tests/test_cockpit_api.py`,
   `tests/test_server_cockpit.py`, `tests/test_parser.py`
-- `CLAUDE.md` (architecture note), `docs/roadmap.md`, this file
+- `CLAUDE.md` (architecture note), `README.md`, `docs/how-tagteam-works.md` (what the lane shows), `docs/roadmap.md`, this file
 - `docs/phases/lead-composer-keys.md`: records the arbiter's Brave check, made after that phase closed
 
 ## Success Criteria
@@ -213,3 +213,13 @@ arbiter's: over the next few reviews, what still made him switch to iTerm2.
 
 ## Settled in review (round 1)
 One phase; the server derivation is reviewed first. An attempt with a missing time gets no verdict chip.
+
+## Implementation notes
+- The record also carries `cycle` (round, state, whose turn) and an `id` per item, the Rounds tab's own id, so the
+  page can word an undecided round and link to an entry.
+- A ruling settles the question or the automatic escalation right before it, so that is `answered`, not `unknown`.
+- An undecided round says "Returned by the gate" after a bounce, and "No decision in the record" when the cycle
+  is not waiting for a reviewer.
+- A failed `/api/rounds` also leaves the Rounds tab's list as it was, instead of emptying it.
+- "No captured log" says "in the newest 50 turns" when the activity list is cut there.
+- `applyBlockPolicy()` had only the reviewer lane as a user and is gone, with the round-verdict cache.

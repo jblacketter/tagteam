@@ -16,7 +16,9 @@ import hashlib
 import io
 import json
 import os
+import re
 import subprocess
+import time
 from datetime import datetime, timezone
 from pathlib import Path
 
@@ -522,14 +524,206 @@ def now_payload(project_dir: str | Path) -> dict:
 
 def rounds_payload(project_dir: str | Path, phase: str, ctype: str) -> dict:
     """Rounds with additive `entries`, `rulings`, `interjections` per round
-    (exactly what `tagteam cycle rounds` prints) plus the legacy `html`."""
-    from tagteam.cycle import tail_rounds
+    (exactly what `tagteam cycle rounds` prints) plus the legacy `html`, and
+    (Phase 92) `record`: `review_record()` of the same read."""
     from tagteam.parser import format_rounds_html
+    for last_try in (False, True):
+        rounds, status, report = _read_cycle(str(project_dir), phase, ctype)
+        record = review_record(rounds, status, report)
+        # The rounds file is written just before the status, so a reader in between sees a record that
+        # does not fit its cycle. Read once more before saying so.
+        if record["complete"] or last_try:
+            break
+        time.sleep(0.05)
+    return {"rounds": rounds, "html": format_rounds_html(rounds) if rounds else "", "record": record}
+
+
+def _read_cycle(project_dir: str, phase: str, ctype: str) -> tuple[list[dict], dict | None, dict]:
+    from tagteam.cycle import read_status, tail_rounds
+    rounds, status, report = [], None, {}
     try:
-        rounds = tail_rounds(phase, ctype, None, str(project_dir))
+        rounds = tail_rounds(phase, ctype, None, project_dir, report)
     except Exception:
-        rounds = []
-    return {"rounds": rounds, "html": format_rounds_html(rounds) if rounds else ""}
+        report["failed"] = True
+    try:
+        status = read_status(phase, ctype, project_dir)
+    except Exception:
+        report["failed"] = True
+    return rounds, status, report
+
+
+# ---- Phase 92: the review record. One derivation of what a cycle's records MEAN for the reviewer
+# lane (who decided what, what is still open, what the gate recorded); the page only presents it.
+
+_ANSWER_RE = re.compile(r"^\[ARBITER ANSWER by (.*?)\]\s?", re.S)
+_RULING_RE = re.compile(r"^\[ARBITER RULING by (.*?)\]\s?", re.S)
+_QUESTIONS = ("NEED_HUMAN", "ESCALATE")
+# (state, ready_for) -> the actions that can have led there. The second half needs an arbiter's answer
+# (`rule answer` re-arms the cycle without a rounds entry). Checked against every cycle recorded here.
+_LED_TO = {
+    ("in-progress", "reviewer"): ("SUBMIT_FOR_REVIEW", "NEED_HUMAN", "ESCALATE", "REQUEST_CHANGES"),
+    ("in-progress", "lead"): ("REQUEST_CHANGES", "GATE_BOUNCE", "NEED_HUMAN", "ESCALATE"),
+    ("needs-human", None): ("NEED_HUMAN",),
+    ("escalated", None): ("ESCALATE", "REQUEST_CHANGES"),
+    ("approved", None): ("APPROVE",),
+}
+
+
+def review_record(rounds: list[dict], status: dict | None, report: dict | None = None) -> dict:
+    """What the reviewer lane shows, per round, oldest first. Pure; spec in
+    `docs/phases/reviewer-view.md`.
+
+    `rounds` / `report` are what `cycle.tail_rounds` returned and reported,
+    `status` the cycle's own status record. Unknown stays unknown: a missing
+    author is None, a question whose answer cannot be found is `unknown`, and
+    a record that cannot be whole says `complete: False` with the reasons."""
+    status, report = status or {}, report or {}
+    roster = {"lead": status.get("lead"), "reviewer": status.get("reviewer")}
+    notes_ok = report.get("notes_ok", True)
+    cycle_round, state = status.get("round"), status.get("state")
+    waiting = state in ("needs-human", "escalated")
+    reviews = []
+    for number, entries, notes in _entries_by_round(rounds):
+        reviews.append(_review_of_round(number, entries, notes, roster,
+                                        waiting and number == cycle_round, state, status.get("ready_for")
+                                        if number == cycle_round else None))
+    problems = []
+    skipped = len(report.get("skipped_lines") or [])
+    if report.get("failed"):
+        problems.append("the record could not be read")
+    if skipped:
+        problems.append(f"{skipped} line{'' if skipped == 1 else 's'} could not be read")
+    if isinstance(cycle_round, int) and not report.get("failed"):
+        newest = max((r["round"] for r in reviews), default=0)
+        last = next((r["last_action"] for r in reviews if r["round"] == cycle_round), None)
+        allowed = _LED_TO.get((state, status.get("ready_for") if state == "in-progress" else None))
+        if newest < cycle_round:
+            problems.append(f"round {cycle_round} is not in the record")
+        elif allowed and last not in allowed:
+            problems.append(f"the last entry of round {cycle_round} is missing")
+    for r in reviews:
+        del r["last_action"]
+    return {"complete": not problems, "problems": problems, "notes_ok": notes_ok,
+            "roster": roster, "cycle": {"round": cycle_round, "state": state, "ready_for": status.get("ready_for")},
+            "reviews": reviews}
+
+
+def _entries_by_round(rounds: list[dict]) -> list[tuple[int, list[dict], list[dict]]]:
+    """(round, entries, notes), oldest first. Every entry carries `id`, the
+    Rounds tab's id for the same item."""
+    out: dict = {}
+    for r in rounds:
+        n = r.get("round") or 0
+        entries, notes = out.setdefault(n, ([], []))
+        if r.get("entries"):
+            for i, e in enumerate(r["entries"]):
+                ts = "null" if e.get("ts") is None else e["ts"]
+                entries.append({**e, "id": f"r{n}-{i}-{ts}"})
+        elif r.get("role") and r.get("action"):        # the flat view `read_rounds` falls back to
+            entries.append({**r, "id": None})
+        else:                                          # a markdown cycle: texts, and no times
+            if r.get("lead_text"):
+                entries.append({"role": "lead", "action": r.get("lead_action") or "SUBMIT_FOR_REVIEW",
+                                "content": r["lead_text"], "id": f"l{n}"})
+            if r.get("reviewer_text"):
+                entries.append({"role": "reviewer", "action": r.get("action"),
+                                "content": r["reviewer_text"], "id": f"v{n}"})
+        notes.extend(r.get("interjections") or [])
+    return [(n, *out[n]) for n in sorted(out)]
+
+
+def _when(ts) -> datetime | None:
+    try:
+        t = datetime.fromisoformat(str(ts))
+    except (TypeError, ValueError):
+        return None
+    return t if t.tzinfo else t.replace(tzinfo=timezone.utc)
+
+
+def _is_gate(e: dict) -> bool:
+    return e.get("role") == "gatekeeper" or str(e.get("action") or "").startswith("GATE_")
+
+
+def _review_of_round(number: int, entries: list[dict], notes: list[dict], roster: dict,
+                     waiting: bool, state: str | None, ready_for: str | None) -> dict:
+    submissions, events, gate = [], [], None
+    for e in entries:
+        action, text = e.get("action"), str(e.get("content") or "")
+        if _is_gate(e):
+            gate = _gate_result(e, text)
+        elif e.get("role") == "lead" and action in ("SUBMIT_FOR_REVIEW", "AMEND"):
+            submissions.append({"action": action, "ts": e.get("ts") or None, "id": e["id"]})
+            if gate and action == "AMEND":
+                gate["before_amendment"] = True
+        else:
+            ruling = _RULING_RE.match(text)
+            events.append({
+                "kind": "ruling" if ruling else "question" if action in _QUESTIONS else "decision",
+                "action": action,
+                "by": ruling.group(1) if ruling else e.get("updated_by") or roster.get(e.get("role")),
+                "ts": e.get("ts") or None, "text": text[ruling.end():] if ruling else text,
+                "state": None, "id": e["id"]})
+    last_entry = next((e.get("action") for e in reversed(entries)
+                       if e.get("action") not in ("AMEND", "GATE_PASS")), None)
+    last_event = events[-1] if events else None
+
+    # What waited for the arbiter: a question, or the REQUEST_CHANGES that escalated the cycle by itself
+    # (it has no entry of its own). A ruling is the arbiter's reply to the event before it.
+    for before, after in zip(events, events[1:]):
+        if after["kind"] == "ruling" and before["kind"] != "ruling":
+            before["state"] = "answered"
+    for note in sorted(notes, key=lambda n: str(n.get("ts") or "")):
+        answer = _ANSWER_RE.match(str(note.get("note") or ""))
+        if not answer:
+            continue                                   # an ordinary note answers nothing
+        event = {"kind": "answer", "action": None, "by": answer.group(1), "ts": note.get("ts") or None,
+                 "text": note["note"][answer.end():], "state": None, "id": f"i{note.get('id')}"}
+        at = _when(event["ts"])
+        asked = [e for e in events if e["kind"] == "question" or e["action"] == "REQUEST_CHANGES"
+                 and e["kind"] == "decision"]
+        times = [_when(e["ts"]) for e in asked]
+        if at and all(times) and at not in times:
+            before = [e for e, t in zip(asked, times) if t < at]
+            if before:
+                before[-1]["state"] = "answered"
+        place = len(events)
+        if at:
+            place = next((i for i, e in enumerate(events) if (_when(e["ts"]) or at) > at), place)
+        events.insert(place, event)
+    for e in events:
+        if e["state"]:
+            continue
+        if e["kind"] == "question":
+            e["state"] = "open" if waiting and e is events[-1] else "unknown"
+        elif e is last_event and e["kind"] == "decision" and e["action"] == "REQUEST_CHANGES":
+            if waiting and state == "escalated":
+                e["state"] = "open" if e is events[-1] else "unknown"
+            elif state == "in-progress" and ready_for == "reviewer":
+                e["state"] = "unknown"                 # re-armed by an answer that is not in the notes
+    return {"round": number, "submissions": submissions, "events": events, "gate": gate,
+            "last_action": last_entry}
+
+
+def _gate_result(e: dict, text: str) -> dict:
+    """The gate's own entry in words the page can label. `GATE_PASS` is an
+    action, not a result: it is also written when the gate could not complete
+    and when the bounce cap let failures through."""
+    line = text.split("\n", 1)[0].strip()
+    if e.get("action") == "GATE_BOUNCE":
+        outcome = "failed"
+    elif "could not complete" in text:
+        outcome = "incomplete"
+    elif line.startswith("GATE: checks failed but bounce cap"):
+        outcome = "allowed"
+    elif e.get("action") == "GATE_PASS" and line.startswith("GATE: PASS | "):
+        outcome = "passed"
+    else:
+        outcome = "unknown"
+    part = next((p.strip() for p in line.split(" | ") if p.strip().startswith("tests ")), None)
+    counts = re.findall(r"\d+ (?:passed|failed|skipped|errors?|xfailed|xpassed)", part or "")
+    commit = re.search(r"^checked: HEAD ([0-9a-f]{7,40})", text, re.M)
+    return {"outcome": outcome, "tests": ", ".join(counts) or part, "commit": commit and commit.group(1),
+            "line": line, "ts": e.get("ts") or None, "before_amendment": False, "id": e["id"]}
 
 
 def _interjection_status(r: dict) -> str:
