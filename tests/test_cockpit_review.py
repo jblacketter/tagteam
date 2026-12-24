@@ -366,14 +366,14 @@ window.fetch = function (path) {
     return h ? h.then(give) : Promise.resolve().then(give);
   }
   if (path === '/api/activity') return Promise.resolve(reply({ items: ACTIVITY, truncated: false, limit: 50 }));
-  if (path === '/api/tail') return Promise.resolve(reply({ lines: LINES, path: '/p/t.log' }));
+  if (path === '/api/tail') return TAIL ? TAIL() : Promise.resolve(reply({ lines: LINES, path: '/p/t.log' }));
   if (path === '/api/briefs' && BRIEFS) return BRIEFS;
   if (path === '/api/briefs') return Promise.resolve(reply({ briefs: [] }));
   if (path === '/api/brief/current') return Promise.resolve(reply({ event: { role: 'reviewer', ts: t(1), content: 'Which?' }, brief: null, attempts: [] }));
   var body = NETWORK[path];
   return Promise.resolve(reply(body || { error: 'not stubbed' }, body ? 200 : 404));
 };
-var LINES = ['one', 'two'];
+var LINES = ['one', 'two'], TAIL = null;
 function hold() { var go; HOLD = new Promise(function (r) { go = r; }); return go; }
 // ---- records, in the shape review_record() returns
 function t(min, s) { return '2026-12-24T20:' + String(min).padStart(2, '0') + ':' + String(s || 0).padStart(2, '0') + '+00:00'; }
@@ -746,3 +746,78 @@ class TestKeyboard:
                  f"rec([{CHANGES}, {APPROVED}], 'approved', null)")
         assert {"Submission", "Gate entry", "Earlier rounds (1)", "log", "New decision · Round 3"} <= set(r["controls"]), json.dumps(r)
         assert r["bad"] == []
+
+
+class TestAPreChecksLog:
+    """Phase 93: a pre-check's chip (and its row in the activity list) opens the log the gate wrote."""
+
+    @pytest.fixture
+    def strip(self, page):
+        setup = """
+          function run(status, more) { return Object.assign({ id: 'turn:g1', source: 'gate', kind: 'gate', role: 'gatekeeper', agent: 'gate', status: status, raw_status: status === 'running' ? 'running' : 'pass',
+            started_at: t(1), ended_at: null, duration_ms: null, round: 1, phase: 'feat', type: 'impl', stem: 'g1', ref: { log: 'g1' }, detail: status === 'running' ? 'running' : 'pass', age_s: 5 }, more || {}); }
+          function tails() { return ASKED.filter(function (p) { return p.indexOf('/api/tail') === 0; }); }
+          function chip() { return document.querySelector('#checks-chips .check-chip'); }
+          function out(where) { var b = document.querySelector((where || '#checks-log') + ' .act-lines'); return b ? [].map.call(b.children, function (n) { return n.textContent; }) : null; }
+          function log(lines, more) { return function () { return Promise.resolve(reply(Object.assign({ path: '/p/g1.log', lines: lines, error: null }, more || {}))); }; }
+          var MANY = []; for (var i = 0; i < 200; i++) MANY.push('line ' + i); MANY.push('GATE: PASS | tests ok');
+        """
+        return lambda scenario: page(setup + scenario, "rec([review(1, [])])")
+
+    def test_the_chip_shows_the_log_from_its_end(self, strip):
+        r = strip("""ACTIVITY = [run('finished')]; TAIL = log(MANY); await refresh(); RESULT.before = tails().length;
+                     chip().click(); await wait(); await refresh(); await refresh();
+                     var l = $('checks-log'); RESULT.n = out().length; RESULT.last = out().pop(); RESULT.asked = tails();
+                     RESULT.scrolls = l.scrollHeight > l.clientHeight; RESULT.end = l.scrollTop + l.clientHeight >= l.scrollHeight - 1; RESULT.streams = SOURCES.filter(function (s) { return /g1/.test(s.url); }).length;
+                     chip().click(); await wait(); RESULT.closed = out().length;""")
+        assert r["before"] == 0 and r["asked"] == ["/api/tail?kind=gate&stem=g1&lines=2000"] and r["streams"] == 0
+        assert (r["n"], r["last"], r["closed"]) == (201, "GATE: PASS | tests ok", 0) and r["scrolls"] and r["end"]
+
+    @pytest.mark.parametrize("where", ["#checks-log", "#activity"])
+    def test_left_open_while_the_run_ends(self, strip, where):
+        r = strip(f"""ACTIVITY = [run('running')]; TAIL = log(['the tests', 'GATE: PASS']); await refresh(); chip().click(); await refresh();
+                     RESULT.waiting = out('{where}'); RESULT.asked = tails().length;
+                     ACTIVITY = [run('finished')]; await refresh(); RESULT.done = out('{where}'); await refresh(); RESULT.still = out('{where}');""")
+        assert r["waiting"] == ["The test output appears here when the pre-check ends."] and r["asked"] == 0
+        assert r["done"] == r["still"] == ["the tests", "GATE: PASS"]
+
+    def test_a_run_that_vanished_then_got_its_record(self, strip):
+        r = strip("""ACTIVITY = [run('running')]; TAIL = log([], { path: null }); await refresh(); chip().click(); ACTIVITY = []; await refresh(); await refresh(); RESULT.gone = out();
+                     TAIL = log(['GATE: PASS']); ACTIVITY = [run('finished')]; await refresh(); RESULT.found = out();""")
+        assert r["gone"][0].startswith("This pre-check left no log.") and r["found"] == ["GATE: PASS"]
+        assert r["gone"][0].count("the process went away") == 1          # its rows share one item
+
+    def test_the_record_overtakes_the_read_of_a_vanished_run(self, strip):
+        r = strip("""var go = []; TAIL = function () { return new Promise(function (ok) { go.push(ok); }); }; var ans = function (l) { return reply({ path: '/p', lines: l, error: null }); };
+                     ACTIVITY = [run('running')]; await refresh(); chip().click(); chip().click(); $('checks-log'); [].forEach.call(document.querySelectorAll('#activity .act-row .link-btn'), function (b) { if (b.textContent === 'hide') b.click(); });
+                     chip().click(); ACTIVITY = []; await refresh(); ACTIVITY = [run('finished')]; await refresh(); RESULT.n = go.length;
+                     go[1](ans(['whole log', 'GATE: PASS'])); await wait(); go[0](ans(['part'])); await wait(); RESULT.out = out();""")
+        assert r["n"] == 2 and r["out"] == ["whole log", "GATE: PASS"]
+
+    @pytest.mark.parametrize("item, says", [
+        ("run('orphaned', { detail: 'abandoned — runner gone: runner pid 7 is dead' })", "Recorded: abandoned — runner gone: runner pid 7 is dead."),
+        ("run('finished', { stem: null, ref: null })", "gatekeeper's entry in the Rounds tab")])
+    def test_no_log_says_so(self, strip, item, says):
+        r = strip(f"ACTIVITY = [{item}]; TAIL = log([], {{ path: null, message: 'no pre-check log' }}); await refresh(); chip().click(); await wait(); RESULT.out = out(); RESULT.asked = tails().length;")
+        assert len(r["out"]) == 1 and r["out"][0].startswith("This pre-check left no log.") and says in r["out"][0]
+        assert r["asked"] == (0 if "stem: null" in item else 1)
+
+    @pytest.mark.parametrize("bad", ["function () { return Promise.reject(new TypeError('no')); }", "function () { return Promise.resolve(reply({}, 500)); }",
+                                     "log([], { error: 'Permission denied' })", "function () { return Promise.resolve(reply({})); }"])
+    def test_a_failed_read_says_so_and_reopening_tries_again(self, strip, bad):
+        r = strip(f"""ACTIVITY = [run('finished')]; TAIL = {bad}; await refresh(); chip().click(); await wait(); await refresh(); RESULT.bad = out(); RESULT.asked = tails().length;
+                     TAIL = log(['GATE: PASS']); chip().click(); chip().click(); await wait(); RESULT.again = out();""")
+        assert r["bad"] == ["The log could not be read. Close and open it to try again."] and r["asked"] == 1
+        assert r["again"] == ["GATE: PASS"]
+
+    def test_a_late_answer_for_a_closed_or_reopened_block_is_dropped(self, strip):
+        r = strip("""var go = []; TAIL = function () { return new Promise(function (ok) { go.push(ok); }); }; var ans = function (l) { return reply({ path: '/p', lines: l, error: null }); };
+                     ACTIVITY = [run('finished')]; await refresh(); chip().click(); await wait(); RESULT.reading = out(); chip().click(); chip().click(); await wait();
+                     go[0](ans(['old'])); await wait(); RESULT.afterOld = out(); go[1](ans(['new'])); await wait(); RESULT.afterNew = out();
+                     chip().click(); chip().click(); await wait(); chip().click(); go[2](ans(['late'])); await wait(); RESULT.closed = out();""")
+        assert r["reading"] == r["afterOld"] == ["Reading the log…"] and r["afterNew"] == ["new"] and r["closed"] == []
+
+    def test_the_cap_and_an_empty_file(self, strip):
+        r = strip("""var L = []; for (var i = 0; i < 2000; i++) L.push('l' + i); ACTIVITY = [run('finished')]; TAIL = log(L); await refresh(); chip().click(); await wait(200);
+                     RESULT.note = out()[0]; RESULT.n = out().length; chip().click(); TAIL = log([]); chip().click(); await wait(); RESULT.empty = out();""")
+        assert "last 2,000 lines" in r["note"] and "/p/g1.log" in r["note"] and r["n"] == 2001 and r["empty"] == ["(empty log)"]

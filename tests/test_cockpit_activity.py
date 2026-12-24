@@ -446,6 +446,60 @@ class TestTailStem:
         assert capi.tail_payload(project, 3, stem="other")["inflight"] is False
 
 
+class TestGateTail:
+    """Phase 93: /api/tail?kind=gate reads `.tagteam/gates/<stem>.log`."""
+
+    @pytest.fixture
+    def logs(self, project):
+        t, g = h.turns_dir(project), project / ".tagteam" / "gates"
+        t.mkdir(parents=True); g.mkdir(parents=True)
+        (t / "turn1.log").write_text("a turn")
+        (g / "g1.log").write_text("$ pytest\n1 failed\n\nGATE: BOUNCE | tests FAILED\n")
+        (project / "secret.log").write_text("nope")
+        (g / "out.log").symlink_to(project / "secret.log")
+        (g / "dir.log").mkdir()
+        return project
+
+    def test_reads_the_end_of_the_log(self, logs):
+        p = capi.tail_payload(logs, 2, stem="g1", kind="gate")
+        assert p["lines"] == ["", "GATE: BOUNCE | tests FAILED"] and p["error"] is None and p["message"] is None
+        assert p["path"] == str((logs / ".tagteam/gates/g1.log").resolve())
+
+    @pytest.mark.parametrize("stem", [None, "", "missing", "turn1", "out", "../gates/g1", "..", "a/b", "../../secret"])
+    def test_nothing_else_is_ever_read(self, logs, stem):
+        """No stem must not fall back to the latest turn, as it does without `kind`."""
+        p = capi.tail_payload(logs, 5, stem=stem, kind="gate")
+        assert (p["path"], p["lines"], p["error"]) == (None, [], None) and "no pre-check log" in p["message"]
+
+    def test_unreadable_is_not_missing(self, logs, monkeypatch):
+        assert capi.tail_payload(logs, 5, stem="dir", kind="gate")["error"] == "not a regular file"
+        real = Path.read_text
+        def refuse(self, *a, **k):
+            if self.name == "g1.log":
+                raise PermissionError(13, "Permission denied")
+            return real(self, *a, **k)
+        monkeypatch.setattr(Path, "read_text", refuse)
+        p = capi.tail_payload(logs, 5, stem="g1", kind="gate")
+        assert p["error"] == "Permission denied" and p["lines"] == [] and p["path"]
+
+    def test_without_kind_a_gates_stem_is_no_turn(self, logs):
+        p = capi.tail_payload(logs, 5, stem="g1")
+        assert p["path"] is None and "no turn log" in p["message"] and "error" not in p
+        assert capi.tail_payload(logs, 5)["lines"] == ["a turn"]
+
+    def test_over_http(self, logs):
+        with Served(logs, mode="cockpit") as s:
+            assert s.client.get("/api/tail?kind=gate&stem=g1&lines=1")["json"]["lines"] == ["GATE: BOUNCE | tests FAILED"]
+            for q in ("kind=gate", "kind=gate&stem=", "kind=gate&stem=%20", "kind=gate&stem=..%2Fturns%2Fturn1"):
+                p = s.client.get("/api/tail?" + q)["json"]
+                assert p["path"] is None and p["lines"] == [], q
+
+    def test_the_log_run_gate_writes(self, logs):
+        """The folder and the name come from the gate itself, not from a guess."""
+        from tagteam import gatekeeper
+        assert capi.gate_log_path(logs, "g1").parent == Path(gatekeeper._gates_dir(str(logs))).resolve()
+
+
 # ---------------------------------------------------------------------------
 # server: /api/activity, the turn-log SSE, /api/tail?stem=
 # ---------------------------------------------------------------------------
@@ -1729,8 +1783,8 @@ class TestOneStory:
         assert r["before"]["chips"] == ["check-chip warn | pre-check r1 — bounced · 1s", "check-chip | review lens (scope) r1 — done · 1s",
                                         "check-chip running | pre-check r2 — running · 1s"]          # this cycle only, oldest first
         assert r["open"]["log"] is False and r["open"]["chips"][0].startswith("check-chip warn open")
-        # a pre-check keeps no turn log: the block says where its output is, and asks the server for nothing
-        assert len(r["open"]["stream"]) == 1 and "keeps no turn log" in r["open"]["stream"][0] and "Rounds tab" in r["open"]["stream"][0]
+        # the stub has no log for it: the block says so, and where the verdict is
+        assert len(r["open"]["stream"]) == 1 and "left no log" in r["open"]["stream"][0] and "Rounds tab" in r["open"]["stream"][0]
         assert r["closed"] == {"log": True, "dom": 0}
 
 
@@ -1951,11 +2005,11 @@ class TestChecksStayClosed:
         assert r["open"] == {"folded": False, "stream": ["lens 1"]}
         assert r["closed"] == {"folded": True, "open": None, "dom": 0, "lines": 0, "key": None, "logHidden": True}
         assert r["switched"] == {"lens": True, "lensKey": None, "open": "turn:gate-r1"}
-        assert len(r["gateOpen"]) == 1 and "keeps no turn log" in r["gateOpen"][0]
+        assert len(r["gateOpen"]) == 1 and "left no log" in r["gateOpen"][0]
         assert r["cycleChange"] == {"open": None, "gateFolded": True, "gateDom": 0, "stripHidden": True}
 
 
-class TestAGateNeverAsksForALog:
+class TestAGateNeverAsksForAStream:
     def test_repeated_refreshes_of_an_open_running_gate_in_checks_and_in_the_flat_list(self):
         """impl review r2: the no-turn-log line guarded one path; the next refresh
         took openBlock's already-open fast path (and the flat list its own) and
@@ -1969,7 +2023,7 @@ class TestAGateNeverAsksForALog:
           openBlock(ACT.rows['turn:gate-r1'], false); openBlock(ACT.rows['turn:gate-r1'], false);             // and the flat list's own open
           var running = { sources: SOURCES.map(function (x) { return x.url; }), fetches: FETCHES.slice(),
                           checks: streamOf(CHECKS.rows['turn:gate-r1']), act: streamOf(ACT.rows['turn:gate-r1']) };
-          // it finishes: still no tail request, still exactly one line
+          // it finishes: one read of its own log per open block, still no stream (Phase 93)
           var done = item('turn:gate-r1', 'gatekeeper', 'gate', 'finished', '2026-01-01T00:01:00+00:00', 1, { raw_status: 'pass' });
           upsertRow(CHECKS, done); upsertRow(ACT, done); renderChecks(); openBlock(ACT.rows['turn:gate-r1'], false);
           var RESULT = { first: first, running: running, finished: { sources: SOURCES.length, fetches: FETCHES.slice(), checks: streamOf(CHECKS.rows['turn:gate-r1']).length,
@@ -1977,9 +2031,8 @@ class TestAGateNeverAsksForALog:
         """)
         assert r["first"] == {"sources": 0, "fetches": 0, "checks": 1}
         assert r["running"]["sources"] == [] and r["running"]["fetches"] == []
-        assert len(r["running"]["checks"]) == 1 and "keeps no turn log" in r["running"]["checks"][0]
-        assert len(r["running"]["act"]) == 1 and "keeps no turn log" in r["running"]["act"][0]
-        assert r["finished"] == {"sources": 0, "fetches": [], "checks": 1, "act": 1, "key": None}
+        assert r["running"]["checks"] == r["running"]["act"] == ["The test output appears here when the pre-check ends."]
+        assert r["finished"] == {"sources": 0, "fetches": ["/api/tail?kind=gate&stem=gate-r1&lines=2000"] * 2, "checks": 1, "act": 1, "key": None}
 
 
 class TestLeadLaneTurnoverInARealBrowser:

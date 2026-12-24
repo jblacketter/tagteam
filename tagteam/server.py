@@ -638,7 +638,7 @@ class CockpitRouter:
                 except ValueError:
                     n = capi.DEFAULT_TAIL_LINES
                 h._send_json(capi.tail_payload(self.project_dir, n, events=q.get("events") == "1",
-                                               stem=q.get("stem") or None))
+                                               stem=q.get("stem") or None, kind=q.get("kind") or None))
             elif path == "/api/activity":
                 # Phase 43: every recorded agent turn, one outcome vocabulary.
                 try:

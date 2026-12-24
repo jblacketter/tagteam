@@ -1492,13 +1492,24 @@ def launch_view(project_dir: str | Path) -> dict | None:
 # ---------------------------------------------------------------------------
 
 def turn_log_path(project_dir: str | Path, stem: str | None, events: bool = False) -> Path | None:
-    """`.tagteam/turns/<stem>.log` for a validated stem (strictly under the
-    turns dir; no separators, no traversal), or None."""
+    """`.tagteam/turns/<stem>.log` for a validated stem, or None."""
+    return _log_in(h.turns_dir(project_dir), stem, ".events.jsonl" if events else ".log")
+
+
+def gate_log_path(project_dir: str | Path, stem: str | None) -> Path | None:
+    """Phase 93: `.tagteam/gates/<stem>.log` (a pre-check's output and its
+    verdict, written when its tests end) for a validated stem, or None."""
+    from tagteam.gatekeeper import _gates_dir
+    return _log_in(_gates_dir(str(project_dir)), stem, ".log")
+
+
+def _log_in(folder: Path, stem: str | None, suffix: str) -> Path | None:
+    """Strictly inside `folder`: no separators, no traversal, no link out."""
     import re as _re
     if not stem or not _re.match(_STEM_RE_TEXT, str(stem)) or ".." in str(stem):
         return None
-    d = h.turns_dir(project_dir).resolve()
-    p = (d / f"{stem}{'.events.jsonl' if events else '.log'}")
+    d = folder.resolve()
+    p = d / f"{stem}{suffix}"
     try:
         if p.resolve().parent != d:
             return None
@@ -1508,13 +1519,16 @@ def turn_log_path(project_dir: str | Path, stem: str | None, events: bool = Fals
 
 
 def tail_payload(project_dir: str | Path, lines: int = DEFAULT_TAIL_LINES,
-                 events: bool = False, stem: str | None = None) -> dict:
+                 events: bool = False, stem: str | None = None, kind: str | None = None) -> dict:
     """Last N lines of the in-flight turn log (or the most recent) — the
     same resolution as `tagteam tail --no-follow`. Phase 43: `stem=` reads
-    that turn's log only (a finished activity row's [log])."""
+    that turn's log only (a finished activity row's [log]). Phase 93:
+    `kind="gate"` reads that pre-check's log, and never falls back to a turn's."""
     root = Path(project_dir)
     lines = max(1, min(int(lines or DEFAULT_TAIL_LINES), MAX_TAIL_LINES))
     inflight = h.read_inflight(root)
+    if kind == "gate":
+        return _gate_tail(root, lines, stem, bool(stem and inflight and inflight.get("stem") == stem))
     if stem is not None:
         target = turn_log_path(root, stem, events)
         if target is None or not target.exists():
@@ -1540,6 +1554,24 @@ def tail_payload(project_dir: str | Path, lines: int = DEFAULT_TAIL_LINES,
     return {"path": str(target), "lines": text.splitlines() if text else [],
             "inflight": inflight is not None, "stem": (inflight or {}).get("stem"),
             "message": None}
+
+
+def _gate_tail(root: Path, lines: int, stem: str | None, inflight: bool) -> dict:
+    """A log that is not there and one that cannot be read are different
+    answers: `error` is set only for the second."""
+    out = {"path": None, "lines": [], "inflight": inflight, "stem": stem, "message": None, "error": None}
+    target = gate_log_path(root, stem)
+    if target is None or not target.exists():
+        return {**out, "message": f"no pre-check log for {stem!r}"}
+    out["path"] = str(target)
+    try:
+        if not target.is_file():
+            raise OSError("not a regular file")
+        text = target.read_text(encoding="utf-8", errors="replace")
+    except OSError as e:
+        why = e.strerror or str(e)
+        return {**out, "message": f"the pre-check log could not be read: {why}", "error": why}
+    return {**out, "lines": text.splitlines()[-lines:]}
 
 
 # ---------------------------------------------------------------------------

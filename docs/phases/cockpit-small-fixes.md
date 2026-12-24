@@ -1,8 +1,8 @@
 # Phase 93: Two small cockpit fixes
 
 ## Status
-- [ ] Planning
-- [ ] Implementation
+- [x] Planning: approved round 1 (2026-12-24)
+- [x] Implementation
 - [ ] Implementation Review
 - [ ] Complete
 
@@ -87,3 +87,15 @@ will list them.
 - Page: the shipped page in headless Chromium with the network stubbed, for the states in both sections.
 - By hand: headless Brave on a scratch copy of this repo with its real gate logs (a pass and a bounce).
 - The gate's run is the full-suite run on record.
+
+## Implementation notes
+- `/api/tail?kind=gate` is handled before the "no stem" fallback, so a missing or blank stem never returns an
+  unrelated turn. A file that exists but cannot be read carries `error`; a missing one does not.
+- A block reads its log once per recorded status. A refresh does not ask again; closing it forgets the read.
+- Found while testing: the activity list, the lanes and the checks strip share one item object, so when a
+  running row vanished only the first list's row was updated. All of its rows are now, which an open
+  pre-check needs in order to stop saying "appears here when the pre-check ends".
+- The New button gets its focus back after its request, because disabling it drops the focus.
+- After a pass the log ends in the verdict. After a bounce it ends in the failing output, because the gate writes
+  the `GATE: BOUNCE` line above a repeat of that output; the chip carries the word "bounced". Criterion 1 is met
+  in that sense, and the gate's file is unchanged.
