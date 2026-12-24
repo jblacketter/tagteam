@@ -241,3 +241,17 @@ class TestTheNewButton:
                      RESULT.during = [news(), b.disabled]; go(); await wait();
                     RESULT.after = [news(), b.disabled, $('lead-select').value, document.activeElement.id];""")
         assert r["during"] == [1, True] and r["after"] == [1, False, "N", "btn-lead-new"]
+
+    CLICK = "function press(n) { var b = $('btn-lead-new'); if (!b.disabled) b.dispatchEvent(new MouseEvent('click', { bubbles: true, detail: n })); }"
+
+    @pytest.mark.parametrize("first, chats", [("", 1), ("SCRIPT.new = { reject: true };", 1)])
+    def test_a_double_click_with_a_fast_answer_is_one_request(self, page, first, chats):
+        """The answer is back before the second click, so the disabled button cannot stop it."""
+        r = page(f"""{self.CLICK} {first} press(1); await wait(100); RESULT.ready = !$('btn-lead-new').disabled; press(2); await wait(); press(3); await wait(); RESULT.news = news();
+                     press(1); await wait(); RESULT.later = news();""")
+        assert r["ready"] is True and r["news"] == chats and r["later"] == chats + 1      # a new click is a new request
+
+    def test_the_keyboard_is_not_a_double_click(self, page):
+        """Enter and Space give a click with detail 0."""
+        r = page(f"{self.CLICK} press(0); await wait(); press(0); await wait(); RESULT.news = news();")
+        assert r["news"] == 2

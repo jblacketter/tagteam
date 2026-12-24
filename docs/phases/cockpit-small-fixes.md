@@ -99,3 +99,6 @@ will list them.
 - After a pass the log ends in the verdict. After a bounce it ends in the failing output, because the gate writes
   the `GATE: BOUNCE` line above a repeat of that output; the chip carries the word "bounced". Criterion 1 is met
   in that sense, and the gate's file is unchanged.
+- From implementation review round 1: the second press of a double click is ignored by its click count, because a
+  fast answer releases the button before it arrives. A pre-check without a log file also has its "log" button in
+  the activity list, where an older cycle's run is the only way to the explanation.
