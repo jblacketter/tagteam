@@ -500,6 +500,13 @@ class TestAttempts:
 
 
 class TestTheReadersPlace:
+    def test_watch_it_opens_the_running_log(self, page):
+        r = page("""NETWORK['/api/lead'] = { conversations: [], slot: { held: true, kind: 'cycle', role: 'reviewer', round: 1 }, lead: { ok: true, agent: 'claude' } };
+                    ACTIVITY = [turn('a', 1, 'running', 4)]; await refresh(); RESULT.before = shown(card(1).querySelector('.act-lines'));
+                    [].filter.call($('lead-status').querySelectorAll('button'), function (b) { return b.textContent === 'watch it'; })[0].click(); await wait();
+                    emit(SOURCES[SOURCES.length - 1], 'line', { id: 1, text: 'live' }); RESULT.lines = part(1, 'bl');""", "rec([review(1, [])])")
+        assert r["before"] is False and r["lines"] == ["live"]
+
     def test_a_running_log_moves_nothing_and_is_followed_only_from_its_end(self, page):
         r = page("""ACTIVITY = [turn('a', 2, 'running', 9)]; await refresh();
                     var list = lane(), line = card(1).querySelector('.rv-text'); RESULT.start = offset(card(1));

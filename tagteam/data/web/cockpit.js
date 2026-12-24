@@ -2229,6 +2229,7 @@
   function focusWorkingLane() {
     var rec = null;
     [RLANE, LLANE].forEach(function (store) { Object.keys(store.rows).forEach(function (id) { if (!rec && isRunning(store.rows[id].item)) rec = store.rows[id]; }); });
+    if (rec && rec.store === RLANE && rec.folded) toggleActLines(rec);      // Phase 92: that lane opens no log by itself; "watch it" asks for it
     var target = rec ? rec.row : ($('lead-timeline').querySelector('.chat-block.working') || $('lanes'));
     try { target.scrollIntoView({ behavior: 'smooth', block: 'center' }); } catch (e) { target.scrollIntoView(); }
     if (rec) { rec.row.classList.add('flash'); setTimeout(function () { rec.row.classList.remove('flash'); }, 1600); }
