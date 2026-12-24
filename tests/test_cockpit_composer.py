@@ -37,6 +37,7 @@ window.fetch = function (path, opt) {
     POSTS.push({ path: path, body: JSON.parse(opt.body) });
     var kind = path.split('/').pop(), s = SCRIPT[kind]; delete SCRIPT[kind];
     if (s && s.reject) return gate(kind, null).then(function () { throw new TypeError('Failed to fetch'); });
+    if (s && s.cut) return gate(kind, { ok: true, status: 200, json: function () { return Promise.reject(new TypeError('body interrupted')); } });
     if (s) return gate(kind, answer(s.body, s.status));
     if (kind === 'new') { LIST = ['N'].concat(LIST); TURNS.N = []; return gate(kind, answer({ ok: true, conversation: { id: 'N' } })); }
     return gate(kind, answer({ ok: true })).then(function (r) {
@@ -171,15 +172,20 @@ class TestDrafts:
         ("", "SCRIPT.send = { reject: true };", "could not be confirmed"),
         ("LIST = [];", "SCRIPT.new = { status: 500, body: { ok: false, message: 'no chat' } };", "no chat"),
         ("LIST = [];", "SCRIPT.new = { reject: true };", "Could not start a chat"),
+        # a 200 whose body never arrives, or names no conversation, is not a success (impl review r1)
+        ("", "SCRIPT.send = { cut: true };", "could not be confirmed"),
+        ("LIST = [];", "SCRIPT.new = { cut: true };", "Could not start a chat"),
+        ("LIST = [];", "SCRIPT.new = { body: { ok: true } };", "Could not start a chat"),
+        ("LIST = [];", "SCRIPT.new = { body: { ok: true, conversation: {} } };", "Could not start a chat"),
     ])
     def test_a_failure_keeps_the_draft_and_allows_another_try(self, page, setup, script, says):
         r = page(script + """ type(' hi '); key(); await wait(); RESULT.value = box().value; RESULT.off = off();
 RESULT.status = $('lead-status').textContent; RESULT.toast = $('toasts').textContent; RESULT.before = POSTS.length;
 RESULT.stop = !$('btn-lead-cancel').classList.contains('hidden');
-key(); await wait(); RESULT.last = sends().pop(); RESULT.cleared = box().value;""", setup)
+key(); await wait(); RESULT.last = sends().pop(); RESULT.ids = sends().map(function (x) { return x[0]; }); RESULT.cleared = box().value;""", setup)
         assert r["value"] == " hi " and r["off"] is False and r["before"] == 1 and r["stop"] is False
         assert says in r["status"] and says in r["toast"]
-        assert r["last"][1] == "hi" and r["cleared"] == ""
+        assert r["last"][1] == "hi" and r["cleared"] == "" and set(r["ids"]) <= {"A", "N"}
 
     def test_text_edited_during_the_send_survives(self, page):
         r = page("""var go = hold('send'); type('hi'); key(); await wait(); box().value = 'hi '; go(); await wait();

@@ -2505,22 +2505,25 @@
       leadStatus(msg, busy ? 'busy' : 'error'); toast('err', msg);        // the next refresh replaces the status line
     };
     var go = function (cid) {
+      var unconfirmed = function () {                 // it may have arrived: say so, never resend by itself
+        var msg = 'The send could not be confirmed. Check above before sending again.';
+        failed(msg);
+        loadConversation(cid, true).then(function () { if (!leadBlocked()) leadStatus(msg, 'error'); }, function () { /* still down: the message stands */ });
+      };
       postJSON('/api/lead/' + encodeURIComponent(cid) + '/send', { text: text }).then(function (r) {
         if (!r.ok) { failed((r.body && r.body.message) || ('Send failed (' + r.status + ')'), r.body && r.body.busy); return; }
+        if (r.body.ok !== true) { unconfirmed(); return; }                // postJSON reads a cut-off body as {}
         if (ta.value === draft) ta.value = '';        // raw, not trimmed: anything typed since is kept whole
         LEAD.slot = { held: true, kind: 'conversation' };                 // what accepting means; the reload has the rest
         var done = function () { LEAD.posting = false; renderLeadGate(); };
         loadConversation(cid, true).then(done, done);
-      }, function () {                                // it may have arrived: say so, never resend by itself
-        var msg = 'The send could not be confirmed. Check above before sending again.';
-        failed(msg);
-        loadConversation(cid, true).then(function () { if (!leadBlocked()) leadStatus(msg, 'error'); }, function () { /* still down: the message stands */ });
-      });
+      }, unconfirmed);
     };
     if (LEAD.current) { go(LEAD.current); return; }
     postJSON('/api/lead/new', {}).then(function (r) {
       if (!r.ok) { failed((r.body && r.body.message) || 'Could not start a chat'); return; }
-      var cid = r.body.conversation.id;
+      var cid = r.body.conversation && r.body.conversation.id;
+      if (!cid) { failed('Could not start a chat: the server\'s answer was incomplete.'); return; }
       if (!LEAD.current) LEAD.current = cid;
       go(cid);
     }, function () { failed('Could not start a chat: no answer from the server.'); });
