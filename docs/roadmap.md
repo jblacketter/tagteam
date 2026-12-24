@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 93: Two small cockpit fixes (cockpit-small-fixes)
+- **Status:** In progress (planning)
+- **Description:** A pre-check's chip opens the log the gate already writes, instead of saying there is none, and the New button in the lead lane says what went wrong when its request fails or is cut off. Arbiter request, 2026-12-24; the ideas from the cockpit research come after it. See `docs/phases/cockpit-small-fixes.md`.
+
 ### Phase 92: The reviewer lane shows the review (reviewer-view)
 - **Status:** ✅ Complete. Impl approved round 2 (2026-12-24); gate: 3,003 passed, 7 skipped at `bcb8465`. Merged (PR #82). The arbiter tried it in Brave before the merge and reported that it works.
 - **Description:** Show the recorded decision, its author and time, the full text and the gate result in the reviewer lane, with turn logs folded. Reviews made in a terminal appear too, which they do not today. The server derives the record from the cycle files; the page presents it. Builds the direction approved in Phase 90. See `docs/phases/reviewer-view.md`.
