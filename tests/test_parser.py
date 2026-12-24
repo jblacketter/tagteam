@@ -304,6 +304,14 @@ class TestParseJsonlRounds:
         assert rounds is not None
         assert len(rounds) == 1
 
+    def test_reports_the_lines_it_left_out(self, tmp_path):
+        jsonl = tmp_path / "test_rounds.jsonl"
+        good = '{"round":1,"role":"lead","action":"SUBMIT_FOR_REVIEW","content":"ok","ts":"t"}'
+        jsonl.write_text("\n".join([good, '{"round":1,"role":"rev', "", "7", good]) + "\n")
+        skipped = []
+        rounds = parse_jsonl_rounds(jsonl, skipped)
+        assert skipped == [2, 4] and len(rounds[0]["entries"]) == 2
+
 
 class TestReadCycleRounds:
     def test_prefers_jsonl_over_markdown(self, tmp_path):

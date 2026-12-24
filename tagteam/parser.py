@@ -170,7 +170,7 @@ def _content_summary(content: str) -> str | None:
 RULING_PREFIX = "[ARBITER RULING by "
 
 
-def parse_jsonl_rounds(jsonl_path: Path) -> list[dict] | None:
+def parse_jsonl_rounds(jsonl_path: Path, skipped: list[int] | None = None) -> list[dict] | None:
     """Parse JSONL round entries into the same structure as extract_all_rounds().
 
     Returns a list of dicts with keys: round, lead_text, reviewer_text,
@@ -178,18 +178,25 @@ def parse_jsonl_rounds(jsonl_path: Path) -> list[dict] | None:
 
     `lead_amendments` is a list of `{"content": str, "ts": str}` dicts for
     AMEND entries attached to that round (always present, possibly empty).
+
+    A line that is not a JSON object is left out. Phase 92: pass `skipped` to
+    learn which (1-based line numbers are appended to it).
     """
     if not jsonl_path.exists():
         return None
 
     entries = []
-    for line in jsonl_path.read_text(encoding="utf-8").splitlines():
+    for number, line in enumerate(jsonl_path.read_text(encoding="utf-8").splitlines(), 1):
         line = line.strip()
         if line:
             try:
-                entries.append(json.loads(line))
+                entry = json.loads(line)
             except json.JSONDecodeError:
-                continue
+                entry = None
+            if isinstance(entry, dict):
+                entries.append(entry)
+            elif skipped is not None:
+                skipped.append(number)
 
     if not entries:
         return None
@@ -247,7 +254,8 @@ def parse_jsonl_rounds(jsonl_path: Path) -> list[dict] | None:
 
 
 def read_cycle_rounds(phase: str, cycle_type: str,
-                      project_dir: str = ".") -> list[dict] | None:
+                      project_dir: str = ".",
+                      skipped: list[int] | None = None) -> list[dict] | None:
     """Dispatcher: reads rounds from JSONL first, falls back to markdown.
 
     Single entry point for all round reading. Returns the same structure
@@ -256,7 +264,7 @@ def read_cycle_rounds(phase: str, cycle_type: str,
     When `project_dir == "."`, the project root is resolved via
     `tagteam.state._resolve_project_root()` so the read path matches the
     write path (init/add) and works from subdirectories. Explicit paths
-    are honored verbatim.
+    are honored verbatim. `skipped`: see `parse_jsonl_rounds`.
     """
     if project_dir == ".":
         from tagteam.state import _resolve_project_root
@@ -271,7 +279,7 @@ def read_cycle_rounds(phase: str, cycle_type: str,
     for d in (handoffs, legacy):
         jsonl_path = d / f"{phase}_{cycle_type}_rounds.jsonl"
         if jsonl_path.exists():
-            rounds = parse_jsonl_rounds(jsonl_path)
+            rounds = parse_jsonl_rounds(jsonl_path, skipped)
             if rounds:
                 for r in rounds:
                     r.setdefault("lead_amendments", [])

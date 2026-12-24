@@ -154,7 +154,7 @@
     var st = n.state || {};
     var phase = st.phase, type = st.type;
     CYCLE_ID = (phase && type) ? phase + '_' + type : null;
-    setVerdictCycle(CYCLE_ID); setLaneCycle(CYCLE_ID);   // Phase 58: a new cycle clears chips and the reviewer lane
+    setLaneCycle(CYCLE_ID);   // Phase 58: a new cycle clears chips and the reviewer lane
     var projName = (n.project_dir || '').split('/').filter(Boolean).slice(-1)[0] || 'project';
     $('now-project').textContent = projName; $('now-project').title = n.project_dir || '';
     renderPath(n);
@@ -494,6 +494,7 @@
       var card = cardShell(kind, cs === 'escalated' ? 'Escalation — rule on ' + st.phase + '/' + st.type + ' r' + st.round
                                                     : 'Question from ' + (ev ? ev.role : 'the reviewer') + ' — ' + st.phase + '/' + st.type + ' r' + st.round,
                            ev ? fmtTs(ev.ts) : '');
+      card.id = 'needs-question';          // Phase 92: the reviewer lane links here
       if (ev) {
         var long = (ev.content || '').length > 420 || (ev.content || '').split('\n').length > 7;
         var body = el('div', 'card-body' + (long ? ' clamp' : ''), ev.content || '');
@@ -1076,15 +1077,29 @@
   function activeTab() { var t = document.querySelector('.tab.active'); return t ? t.dataset.tab : 'now'; }
 
   // ---------- Feed ----------
+  var FEED_SEQ = 0, FEED_CYCLE = null;   // Phase 92: only the newest request's answer counts; whose entries are listed
   function loadFeed() {
     if (!CYCLE_ID) { $('feed-list').innerHTML = ''; $('feed-empty').classList.remove('hidden'); $('feed-empty').textContent = 'No phase in progress.'; return Promise.resolve(); }
     var st = NOW.state;
     var requested = CYCLE_ID;
-    return Promise.all([getJSON('/api/rounds/' + encodeURIComponent(CYCLE_ID)), getJSON('/api/briefs?phase=' + encodeURIComponent(st.phase) + '&type=' + encodeURIComponent(st.type))]).then(function (rs) {
-      var rounds = (rs[0].body && rs[0].body.rounds) || [];
+    var seq = ++FEED_SEQ, lost = null;
+    var current = function () { return seq === FEED_SEQ && requested === CYCLE_ID; };
+    // Phase 92: the reviewer lane's record. It does not wait for the briefs, and a request that failed is told as that.
+    var record = getJSON('/api/rounds/' + encodeURIComponent(requested)).catch(function (e) { lost = e; return { ok: false }; }).then(function (r) {
+      var rec = (r.ok && r.body && r.body.record) || null;
+      if (current()) applyReview(requested, rec);
+      if (lost) throw lost;
+      return rec && (rec.complete || r.body.rounds.length) ? r : null;
+    });
+    return Promise.all([record, getJSON('/api/briefs?phase=' + encodeURIComponent(st.phase) + '&type=' + encodeURIComponent(st.type))]).then(function (rs) {
+      if (!current()) return;
+      if (!rs[0]) {                       // not read: keep this cycle's list, never show another cycle's
+        if (FEED_CYCLE !== requested) { FEED_CYCLE = lastRoundsKey = null; $('feed-list').textContent = ''; $('feed-empty').classList.remove('hidden'); $('feed-empty').textContent = 'The rounds could not be read.'; }
+        return;
+      }
+      if (FEED_CYCLE !== requested) { FEED_CYCLE = requested; $('feed-empty').textContent = 'No rounds yet for this phase.'; }
+      var rounds = rs[0].body.rounds || [];
       var briefs = (rs[1].body && rs[1].body.briefs) || [];
-      // Phase 45/58: the verdict of each round for the reviewer lane's cards — only for the cycle this response was for
-      applyRounds(requested, rounds);
       var items = [];
       rounds.forEach(function (r) {
         (r.entries || []).forEach(function (e, i) {
@@ -1117,7 +1132,7 @@
       var list = $('feed-list'); list.innerHTML = '';
       $('feed-empty').classList.toggle('hidden', items.length > 0);
       items.forEach(function (it) {
-        var d = el('div', 'feed-item ' + it.kind);
+        var d = el('div', 'feed-item ' + it.kind); d.dataset.entry = it.id; d.tabIndex = -1;   // Phase 92: the reviewer lane links to an entry
         d.appendChild(el('span', 'dot'));
         var body = el('div');
         var line = el('div', 'feed-line');
@@ -1683,6 +1698,8 @@
     // server-side); the other lane stays quiet. Owner liveness — never the child-pid flag — decides `gone`.
     var hl = n.headline || {};
     function laneText(role) {
+      // Phase 92: the turn bar tells the story and the cards tell the review; here only what is wrong
+      if (role === 'reviewer') return hl.role === role && (hl.state === 'stalled' || hl.state === 'turn-lost') ? hl.text + (hl.age_s != null ? ' · ' + fmtAge(Math.round(hl.age_s)) : '') : '';
       if (hl.role === role && hl.text) return hl.text + (hl.age_s != null ? ' · ' + fmtAge(Math.round(hl.age_s)) : '');
       if (pending && role === 'lead') return 'starting · ' + fmtAge(launch.age_s);
       if (cs === 'escalated' || cs === 'needs-human') return 'waiting on you';
@@ -1737,37 +1754,14 @@
   var LLANE = makeStore('llane', 'lead-timeline', true);
   var CHECKS = makeStore('checks', 'checks-log', true);   // Phase 68b: pre-checks and panels, out of the reviewer's lane
   var VERDICT_WORD = { APPROVE: 'approved', REQUEST_CHANGES: 'changes requested', ESCALATE: 'escalated', NEED_HUMAN: 'question for you', GATE_PASS: 'passed', GATE_BOUNCE: 'bounced' };
-  // Phase 58: the verdict cache belongs to one cycle: {cycle, byN: round -> {reviewer, gate}} from /api/rounds.
-  var ROUNDS = { cycle: null, byN: {} };
   var LANE_CYCLE = null;          // the cycle the reviewer lane is scoped to
   var SHOW_LAST_SESSION = false;  // reveal rows from other cycles ("Show last session")
   function cycleKey(it) { return (it && it.phase && it.type) ? it.phase + '_' + it.type : null; }
   function cycleLabel(it) { return (it && it.phase) ? it.phase + ' · ' + (it.type || '') : 'another cycle'; }
-  function setVerdictCycle(cycle) {
-    if (cycle === ROUNDS.cycle) return;
-    ROUNDS = { cycle: cycle, byN: {} };
-    refreshVerdicts();
-  }
-  function applyRounds(requested, rounds) {
-    // a response for a cycle that is no longer current (or not yet adopted) is dropped
-    if (!requested || requested !== CYCLE_ID || requested !== ROUNDS.cycle) return false;
-    var byN = {};
-    (rounds || []).forEach(function (r) {
-      var rec = byN[r.round] = {};
-      (r.entries || []).forEach(function (e) {
-        if (e.role === 'reviewer' && e.action && e.action !== 'AMEND') rec.reviewer = { action: e.action, text: e.content || '' };
-        if (e.role === 'gatekeeper' || e.action === 'GATE_PASS' || e.action === 'GATE_BOUNCE') rec.gate = { action: e.action, text: e.content || '' };
-      });
-      if (!rec.reviewer && r.action && r.reviewer_text) rec.reviewer = { action: r.action, text: r.reviewer_text };
-    });
-    ROUNDS = { cycle: requested, byN: byN };
-    refreshVerdicts();
-    return true;
-  }
   function setLaneCycle(cycle) {
     if (cycle === LANE_CYCLE) return;
     LANE_CYCLE = cycle; SHOW_LAST_SESSION = false;
-    renderReviewerLaneScope();
+    resetReview(cycle);
   }
   function applyLaneScope(rec) {
     var other = cycleKey(rec.item) !== LANE_CYCLE;
@@ -1791,8 +1785,10 @@
     });
     var empty = $('reviewer-empty');
     var parts = LANE_CYCLE ? LANE_CYCLE.match(/^(.*)_(plan|impl)$/) : null;
-    empty.textContent = parts ? 'No reviews yet for ' + parts[1] + ' · ' + parts[2] + '.' : 'No reviews yet.';
-    empty.classList.toggle('hidden', current > 0 || (SHOW_LAST_SESSION && other > 0));
+    // Phase 92: "No reviews yet" is a claim about the record, so it needs a whole one
+    var read = !LANE_CYCLE || (REVIEW.rec && !REVIEW.warn);
+    empty.textContent = !read ? 'Reading the review record…' : parts ? 'No reviews yet for ' + parts[1] + ' · ' + parts[2] + '.' : 'No reviews yet.';
+    empty.classList.toggle('hidden', current > 0 || !!REVIEW.warn || !!(REVIEW.rec && REVIEW.rec.reviews.length) || (SHOW_LAST_SESSION && other > 0));
     return { current: current, other: other };
   }
   // ---- Phase 68b: the checks strip — this cycle's pre-checks / panels as chips; a chip opens its log ----
@@ -1846,6 +1842,7 @@
     return getJSON('/api/activity').then(function (r) {
       if (!r.ok) return;
       var b = r.body || {}; var items = b.items || [];
+      ACT.read = true; ACT.truncated = !!b.truncated;
       var seen = {};
       ACT.count = items.length;
       items.forEach(function (it) {
@@ -1870,8 +1867,8 @@
       $('activity-empty').classList.toggle('hidden', !!list.firstChild);
       $('activity-more').classList.toggle('hidden', !b.truncated);
       $('activity-meta').textContent = items.length ? (items.length + ' turn' + (items.length === 1 ? '' : 's') + (b.truncated ? ' (newest ' + b.limit + ')' : '')) : '';
-      renderReviewerLaneScope();
-      applyBlockPolicy(RLANE); applyLeadPolicy();
+      renderReviews(); refreshVerdicts();      // Phase 92: which attempts a round has, and whose the decision is
+      applyLeadPolicy();
       restick($('reviewer-timeline')); restick($('lead-timeline'));
       renderChecks();
       renderLeadEmpty();
@@ -1898,12 +1895,13 @@
     }
     // a running turn streams by itself in a lane / the flat list; a CHECK streams only while its chip is
     // selected — otherwise a refresh reopened a closed running check and it kept filling hidden DOM
-    if (isRunning(it) && (store !== CHECKS || it.id === CHECK_OPEN)) openBlock(rec, true);
+    // (Phase 92: nor in the reviewer's lane, where a log opens only when asked)
+    if (isRunning(it) && (store === RLANE ? !rec.folded : store !== CHECKS || it.id === CHECK_OPEN)) openBlock(rec, true);
     return rec;
   }
   function insertKeyed(list, row, key, ascending) {
     // keep the reader at the foot of a timeline that was at the foot
-    var stick = ascending && (list.scrollTop + list.clientHeight >= list.scrollHeight - 40);
+    var stick = ascending && list.id !== 'reviewer-timeline' && (list.scrollTop + list.clientHeight >= list.scrollHeight - 40);
     row.dataset.key = key;
     var kids = list.children, before = null;
     for (var i = 0; i < kids.length; i++) {
@@ -1915,7 +1913,10 @@
     if (before) list.insertBefore(row, before); else list.appendChild(row);
     if (stick) list.scrollTop = list.scrollHeight;
   }
-  function insertRow(store, rec) { insertKeyed($(store.containerId), rec.row, storeSortKey(store, rec.item), store.ascending); }
+  function insertRow(store, rec) {
+    var put = function () { insertKeyed(store === RLANE ? turnHost(rec.item) : $(store.containerId), rec.row, storeSortKey(store, rec.item), store.ascending); };
+    if (store === RLANE) holdingPlace($(store.containerId), put); else put();
+  }
   // Phase 43 name kept for the flat list
   function insertActRow(list, rec) { insertKeyed(list, rec.row, actSortKey(rec.item), false); }
   function actCancel(rec) {
@@ -1964,15 +1965,14 @@
     else if (it.duration_ms != null) txt += ' · ' + fmtAge(Math.round(it.duration_ms / 1000));
     rec.statusEl.textContent = txt;
   }
-  // the verdict of a finished reviewer turn / pre-check, from the round it belongs to
+  // the verdict of a finished reviewer turn / pre-check
   function verdictFor(it) {
     if (isRunning(it) || it.round == null) return null;
     if (it.kind === 'gate') return it.raw_status === 'pass' ? { word: VERDICT_WORD.GATE_PASS, cls: 'ok' } : it.raw_status === 'bounce' ? { word: VERDICT_WORD.GATE_BOUNCE, cls: 'warn' } : null;
     if (it.kind === 'cycle' && it.role === 'reviewer') {
-      if (cycleKey(it) !== CYCLE_ID || ROUNDS.cycle !== CYCLE_ID) return null;   // Phase 58: only this cycle's verdicts
-      var r = ROUNDS.byN[it.round]; var a = r && r.reviewer && r.reviewer.action;
+      var d = decisionOf(it), a = d && d.action;      // Phase 92: the decision made DURING this turn, not the round's
       if (!a || !VERDICT_WORD[a]) return null;
-      return { word: VERDICT_WORD[a], cls: a === 'APPROVE' ? 'ok' : (a === 'REQUEST_CHANGES' ? 'changes' : 'warn'), text: r.reviewer.text };
+      return { word: VERDICT_WORD[a], cls: a === 'APPROVE' ? 'ok' : (a === 'REQUEST_CHANGES' ? 'changes' : 'warn'), text: d.text };
     }
     return null;
   }
@@ -1989,7 +1989,7 @@
     var v = verdictFor(it);
     rec.verdictEl.textContent = v ? v.word : '';
     rec.verdictEl.className = 'verdict' + (v ? ' ' + v.cls : ' hidden');
-    rec.textBtn.classList.toggle('hidden', !(v && v.text));
+    rec.textBtn.classList.toggle('hidden', !(v && v.text) || rec.store === RLANE);   // Phase 92: in the lane the card has the text
     rec.detailEl.textContent = (it.kind === 'panel_lens' ? '' : (it.detail || ''));
     rec.detailEl.classList.toggle('hidden', !rec.detailEl.textContent);
     rec.cancelBtn.classList.toggle('hidden', !(it.status === 'running'));
@@ -2020,15 +2020,53 @@
   var LANE_FOLLOW = {};            // containerId -> false once the READER scrolled away from the foot (default: follow)
   // A block opening, a header patch or a fold changes the lane's height without any scroll event; judging
   // "at the bottom" by geometry then reads as "the reader scrolled back" (seen live: a cue nobody asked for).
-  function laneFollows(list) { return LANE_FOLLOW[list.id] !== false; }
-  function onLaneScroll(list) { LANE_FOLLOW[list.id] = atBottom(list); if (LANE_FOLLOW[list.id]) setLaneUnread(list, false); }
-  function restick(list) { if (list && laneFollows(list)) { list.scrollTop = list.scrollHeight; setLaneUnread(list, false); } }
+  // Phase 92: the reviewer's lane is for reading. It follows only once the reader has scrolled to the end of
+  // an open running log, and until they scroll away, fold it, or the turn ends.
+  function isReviewLane(list) { return list.id === 'reviewer-timeline'; }
+  function openRunningLog() {
+    var found = null;
+    Object.keys(RLANE.rows).forEach(function (id) { var r = RLANE.rows[id]; if (!r.folded && r.item.status === 'running' && !r.lost) found = r; });
+    return found;
+  }
+  function laneFollows(list) {
+    if (!isReviewLane(list)) return LANE_FOLLOW[list.id] !== false;
+    if (LANE_FOLLOW[list.id] && !openRunningLog()) LANE_FOLLOW[list.id] = false;
+    return LANE_FOLLOW[list.id] === true;
+  }
+  function logEnd(list, rec) { return rowTopIn(list, rec.box) + rec.box.getBoundingClientRect().height - list.clientHeight; }   // the scrollTop that shows a log's last line at the foot
+  function toFoot(list) {
+    var rec = isReviewLane(list) ? openRunningLog() : null;
+    list.scrollTop = rec ? Math.ceil(logEnd(list, rec)) : list.scrollHeight;
+    rememberLane(list);
+  }
+  // A scroll event also follows from what the page does (placing a card, a lane that grew and clamped); only
+  // a position the page did not leave behind is the reader's.
+  var LANE_SEEN = {};
+  function rememberLane(list) { if (isReviewLane(list)) LANE_SEEN = { top: list.scrollTop, client: list.clientHeight, full: list.scrollHeight }; }
+  function readerScrolled(list) {
+    var s = LANE_SEEN, moved = Math.abs(list.scrollTop - (s.top || 0)) > 1;
+    var clamped = (list.clientHeight !== s.client || list.scrollHeight !== s.full) && atBottom(list) && list.scrollTop < s.top;
+    rememberLane(list);
+    return moved && !clamped;
+  }
+  function onLaneScroll(list) {
+    if (isReviewLane(list)) {
+      if (!readerScrolled(list)) return;
+      REVIEW.touched = true;
+      var rec = openRunningLog();
+      LANE_FOLLOW[list.id] = !!rec && Math.abs(list.scrollTop - logEnd(list, rec)) < 8;
+      return;
+    }
+    LANE_FOLLOW[list.id] = atBottom(list); if (LANE_FOLLOW[list.id]) setLaneUnread(list, false);
+  }
+  function restick(list) { if (list && laneFollows(list)) { toFoot(list); setLaneUnread(list, false); } }
   function inLane(rec) { return rec.store === RLANE || rec.store === LLANE; }
   function laneOf(rec) { return inLane(rec) ? $(rec.store.containerId) : null; }
-  function laneCue(list) { return list ? $(list.id === 'lead-timeline' ? 'lead-new' : 'reviewer-new') : null; }
+  function laneCue(list) { return list && !isReviewLane(list) ? $('lead-new') : null; }      // Phase 92: the reviewer lane's button announces a decision, not output
   function firstVisibleLine(list) {
-    var nodes = list.querySelectorAll ? list.querySelectorAll('.bl') : [];
+    var nodes = list.querySelectorAll ? list.querySelectorAll(isReviewLane(list) ? '.bl, .rv-piece, .act-head' : '.bl') : [];
     for (var i = 0; i < nodes.length; i++) {
+      if (nodes[i].checkVisibility && !nodes[i].checkVisibility()) continue;      // folded away (a closed <details> still gives its content boxes)
       var top = rowTopIn(list, nodes[i]);
       if (top + nodes[i].getBoundingClientRect().height > list.scrollTop + 0.5) return { node: nodes[i], delta: Math.round(list.scrollTop - top) };
     }
@@ -2037,12 +2075,14 @@
   // run `change` (which adds/removes lines) without moving a reader who has scrolled back
   function holdingPlace(list, change, fallbackNode) {
     if (!list) { change(); return; }
+    if (isReviewLane(list)) onLaneScroll(list);      // a scroll whose event is still to come counts before the page moves anything
     var follow = laneFollows(list);
     var anchor = follow ? null : firstVisibleLine(list);
     change();
-    if (follow) { list.scrollTop = list.scrollHeight; setLaneUnread(list, false); return; }
+    if (follow) { toFoot(list); setLaneUnread(list, false); return; }
     if (anchor && anchor.node.parentNode) list.scrollTop = Math.round(rowTopIn(list, anchor.node) + anchor.delta);
     else { var rest = fallbackNode && fallbackNode(); if (rest) list.scrollTop = rowTopIn(list, rest); }   // the anchored line was trimmed: rest on the oldest kept line
+    rememberLane(list);
     setLaneUnread(list, true);
   }
   function setLaneUnread(list, on) {
@@ -2126,17 +2166,6 @@
     if (rec.folded || rec.box.classList.contains('hidden')) { rec.userClosed = false; rec.userOpened = true; openBlock(rec, false); }
     else { rec.userClosed = true; rec.userOpened = false; foldBlock(rec, false); }
   }
-  // in a lane: the newest block of this cycle is open, earlier ones are folded to their header —
-  // unless the arbiter opened or closed one himself, or it is running
-  function applyBlockPolicy(store) {
-    var ids = Object.keys(store.rows).filter(function (id) { return cycleKey(store.rows[id].item) === LANE_CYCLE; });
-    ids.sort(function (a, b) { return storeSortKey(store, store.rows[a].item) < storeSortKey(store, store.rows[b].item) ? -1 : 1; });
-    ids.forEach(function (id, i) {
-      var rec = store.rows[id]; var newest = i === ids.length - 1;
-      if (isRunning(rec.item) || newest) { if (!rec.userClosed) openBlock(rec, true); }
-      else if (!rec.userOpened && !rec.folded && rec.opened) foldBlock(rec, true);
-    });
-  }
   function fillActLinesFromRecord(rec) {
     var it = rec.item;
     if (it.kind === 'gate') { noGateLog(rec); return; }
@@ -2209,6 +2238,308 @@
     var m = $('lead-timeline').querySelector('.chat-block[data-turn="' + String(n) + '"]');
     if (m) { try { m.scrollIntoView({ block: 'center' }); } catch (e) { /* ignore */ } m.classList.add('flash'); setTimeout(function () { m.classList.remove('flash'); }, 1600); }
   }
+
+  // ---------- Phase 92: The reviewer lane shows the review (text nodes only) ----------
+  // One card per round, from the `record` the server derives (cockpit_api.review_record); the turn logs sit
+  // folded inside it. The page decides only what is on screen and where the reader is. Spec:
+  // docs/phases/reviewer-view.md.
+  function newReview(cycle) {
+    return { cycle: cycle, rec: null, goodAt: null, warn: '', shown: null, pending: null, placed: false, touched: false, cards: {}, box: null, earlier: null };
+  }
+  var REVIEW = newReview(null);
+  function resetReview(cycle) {      // nothing is carried into another cycle; the turns' rows go back to the lane
+    var old = REVIEW; REVIEW = newReview(cycle);
+    LANE_FOLLOW['reviewer-timeline'] = false;
+    homeTurnRows();
+    if (old.box && old.box.parentNode) old.box.parentNode.removeChild(old.box);
+    $('reviewer-said').textContent = '';
+    renderReviews();
+    refreshVerdicts();
+  }
+  function reviewKey(e) { return [e.kind, e.action, e.ts, e.text].join('|'); }
+  function clockText(d) { return d.toLocaleTimeString(undefined, { hour: 'numeric', minute: '2-digit' }); }
+  function findRound(rec, n) { return ((rec && rec.reviews) || []).filter(function (r) { return r.round === n; })[0] || null; }
+
+  // ---- the record: a whole answer replaces it, a partial one is merged into it ----
+  function applyReview(requested, got) {      // got: the answer's `record`, or null when the request failed
+    if (!requested || requested !== CYCLE_ID || requested !== REVIEW.cycle) return false;
+    var had = REVIEW.rec, whole = !!(got && got.complete && got.notes_ok !== false);
+    if (whole) { REVIEW.rec = got; REVIEW.goodAt = new Date(); REVIEW.warn = ''; }
+    else {
+      if (got) REVIEW.rec = had ? mergeRecord(had, got) : got;
+      REVIEW.warn = staleText(got, had);
+    }
+    renderReviews();
+    refreshVerdicts();
+    return true;
+  }
+  function mergeList(old, now, key) {         // everything in `now`, with what only `old` has kept in its place
+    var out = now.slice(), at = 0;
+    old.forEach(function (o) {
+      var i = -1;
+      out.forEach(function (x, j) { if (i < 0 && key(x) === key(o)) i = j; });
+      if (i < 0) out.splice(at++, 0, o); else at = i + 1;
+    });
+    return out;
+  }
+  function mergeRecord(old, now) {
+    var rounds = mergeList(old.reviews, now.reviews, function (r) { return r.round; }).map(function (r) {
+      var a = findRound(old, r.round), b = findRound(now, r.round);
+      if (!a || !b) return r;
+      return { round: r.round,
+               submissions: mergeList(a.submissions, b.submissions, function (s) { return s.action + '|' + s.ts; }),
+               events: mergeList(a.events, b.events, reviewKey).map(function (e) {
+                 var known = a.events.filter(function (x) { return reviewKey(x) === reviewKey(e); })[0];
+                 return known && known.state === 'answered' && e.state !== 'answered' ? known : e;     // an answer is not unlearned
+               }),
+               gate: !b.gate || (a.gate && String(a.gate.ts) > String(b.gate.ts)) ? a.gate : b.gate };
+    });
+    return { complete: now.complete, problems: now.problems, notes_ok: now.notes_ok, roster: now.roster, cycle: now.cycle || old.cycle, reviews: rounds };
+  }
+  function staleText(got, had) {
+    var since = REVIEW.goodAt ? clockText(REVIEW.goodAt) : '', parts = [];
+    if (!got || (!got.complete && !got.reviews.length)) {
+      if (!had || !had.reviews.length) return 'The review record could not be read.';
+      return 'Could not refresh. ' + (since ? 'This is the record as read at ' + since + '.' : 'What is shown may be incomplete.');
+    }
+    if (!got.complete) parts.push('This record is incomplete: ' + got.problems.join(', ') + '.' + (since ? ' Last read in full at ' + since + '.' : ''));
+    if (got.notes_ok === false) {
+      var kept = REVIEW.rec.reviews.some(function (r) { return r.events.some(function (e) { return e.kind === 'answer'; }); });
+      parts.push('Notes could not be read. ' + (kept ? 'The answer shown was read ' + (since ? 'at ' + since : 'earlier') + '.' : 'An answer may be missing here.'));
+    }
+    return parts.join(' ');
+  }
+
+  // ---- words ----
+  function eventWord(e) {
+    var plan = /_plan$/.test(REVIEW.cycle || '');
+    if (e.kind === 'answer') return { word: 'Answered', cls: '' };
+    if (e.kind === 'ruling') return e.action === 'APPROVE' ? { word: 'Ruling: approved', cls: 'ok' } : { word: 'Ruling: changes requested', cls: 'changes' };
+    if (e.action === 'APPROVE') return { word: plan ? 'Plan approved' : 'Approved', cls: 'ok' };
+    if (e.action === 'REQUEST_CHANGES') return { word: 'Changes requested', cls: 'changes' };
+    if (e.action === 'ESCALATE') return { word: 'Escalated', cls: 'warn' };
+    if (e.action === 'NEED_HUMAN') return { word: e.state === 'open' ? 'Question for you' : 'Question', cls: 'warn' };
+    return { word: 'Review recorded', cls: '' };
+  }
+  function eventNote(e) {
+    if (e.state === 'open') return e.kind === 'question' ? 'Waiting for you.' : 'Escalated: waiting for you.';
+    if (e.kind === 'answer' || e.kind === 'ruling' || !e.state) return '';
+    var was = e.kind === 'question' ? '' : 'Escalated to you. ';
+    if (e.state === 'answered') return was ? was + 'You replied.' : '';
+    return was + (REVIEW.rec.notes_ok === false ? 'Whether it was answered could not be read.' : 'Answer not found in the record.');
+  }
+  function eventMeta(e) { return (e.by || (e.kind === 'answer' || e.kind === 'ruling' ? 'arbiter' : 'reviewer')) + (e.ts ? ' · ' + fmtTs(e.ts) : ' · time not recorded'); }
+  var GATE_WORD = { passed: 'Gate passed', failed: 'Gate failed', allowed: 'Gate let failed checks through (bounce cap)', incomplete: 'Gate did not complete', unknown: 'Gate result not recognized' };
+  function gateText(r) {
+    var g = r.gate;
+    if (!g) return r.events.length ? 'No gate result recorded' : '';
+    var parts = [GATE_WORD[g.outcome] || GATE_WORD.unknown];
+    if (g.outcome === 'unknown') parts.push(g.line); else if (g.tests) parts.push(g.tests);
+    if (g.commit) parts.push(g.commit);
+    if (g.before_amendment) parts.push('ran before the amendment');
+    return parts.join(' · ');
+  }
+  function turnsOf(n) {                       // the reviewer's captured turns of a round of this cycle
+    return Object.keys(RLANE.rows).map(function (id) { return RLANE.rows[id]; }).filter(function (rec) { return REVIEW.cycle && cycleKey(rec.item) === REVIEW.cycle && rec.item.round === n; });
+  }
+  function lensesOf(n) {
+    return Object.keys(CHECKS.rows).map(function (id) { return CHECKS.rows[id].item; }).filter(function (it) { return it.kind !== 'gate' && cycleKey(it) === REVIEW.cycle && it.round === n; });
+  }
+  function reviewOwed(r) {                    // null, or what may be said while this round waits for its review
+    var c = REVIEW.rec.cycle || {};
+    if (c.round !== r.round || c.state !== 'in-progress' || c.ready_for !== 'reviewer') return null;
+    var on = turnsOf(r.round).some(function (rec) { return rec.item.status === 'running'; }) || lensesOf(r.round).some(function (it) { return it.status === 'running'; });
+    return on ? 'Review in progress' : 'Waiting for review';
+  }
+  function headWord(r) {
+    if (r.events.length) return eventWord(r.events[r.events.length - 1]);
+    var owed = reviewOwed(r);
+    if (owed) return { word: owed, cls: owed === 'Review in progress' ? 'run' : '' };
+    if (r.gate && r.gate.outcome === 'failed') return { word: 'Returned by the gate', cls: '' };
+    return { word: 'No decision in the record', cls: '' };
+  }
+
+  // ---- whose decision is an attempt's? Only one whose start and end enclose its time, and only if no other does ----
+  function turnEncloses(it, t) {
+    var from = Date.parse(it.started_at), to = Date.parse(it.ended_at);
+    if (isRunning(it)) to = Infinity;
+    else if (it.duration_ms == null) return false;            // its start is not known (_iso_minus_ms gave the end)
+    else if (isNaN(to)) to = from + it.duration_ms;
+    return from <= t && t <= to;
+  }
+  function decisionOf(it) {
+    if (!REVIEW.rec || REVIEW.cycle !== CYCLE_ID || cycleKey(it) !== REVIEW.cycle) return null;
+    var r = findRound(REVIEW.rec, it.round), found = null;
+    ((r && r.events) || []).forEach(function (e) {
+      if (e.kind !== 'decision' && e.kind !== 'question') return;
+      var t = Date.parse(e.ts);
+      if (isNaN(t) || !turnEncloses(it, t)) return;
+      if (turnsOf(it.round).filter(function (rec) { return rec.item.id !== it.id && turnEncloses(rec.item, t); }).length) return;
+      found = e;
+    });
+    return found;
+  }
+
+  // ---- cards: keyed by round, patched in place (a node that did not change is not touched: selection, focus) ----
+  function setText(node, text) { if (node.textContent !== text) node.textContent = text; node.classList.toggle('hidden', !text); }
+  function setAttr(node, k, v) { if (node.setAttribute) node.setAttribute(k, v); }
+  function placeAt(parent, node, i) { if (parent.children[i] !== node) parent.insertBefore(node, parent.children[i] || null); }
+  function linkButton(onClick) { var b = el('button', 'link-btn'); b.type = 'button'; b.addEventListener('click', onClick); return b; }
+  function buildCard(n) {
+    var c = { row: el('article', 'rv-card'), events: {}, linkEls: [] };
+    c.row.dataset.round = String(n);
+    c.head = el('div', 'rv-head rv-piece'); setAttr(c.head, 'tabindex', '-1');
+    c.word = el('h3', 'rv-word'); c.meta = el('div', 'rv-meta');
+    c.head.appendChild(c.word); c.head.appendChild(c.meta);
+    c.gate = el('div', 'rv-gate rv-piece'); c.links = el('div', 'rv-links');
+    c.body = el('div', 'rv-body'); c.owed = el('div', 'rv-note rv-piece');
+    c.logs = el('div', 'rv-logs'); c.logLabel = el('div', 'rv-log-label rv-piece'); c.turns = el('div', 'rv-turns');
+    c.logs.appendChild(c.logLabel); c.logs.appendChild(c.turns);
+    [c.head, c.gate, c.links, c.body, c.owed, c.logs].forEach(function (n2) { c.row.appendChild(n2); });
+    return c;
+  }
+  function buildEvent() {
+    var v = { row: el('div', 'rv-event') };
+    v.label = el('div', 'rv-label rv-piece'); setAttr(v.label, 'tabindex', '-1');
+    v.text = el('div', 'rv-text rv-piece'); v.note = el('div', 'rv-note rv-piece');
+    v.link = linkButton(openNeedsYou); v.link.textContent = 'Answer in Needs you';
+    [v.label, v.text, v.note, v.link].forEach(function (n) { v.row.appendChild(n); });
+    return v;
+  }
+  function patchCard(c, r) {
+    var last = r.events[r.events.length - 1], hw = headWord(r);
+    setText(c.word, hw.word);
+    c.word.className = 'rv-word' + (hw.cls ? ' ' + hw.cls : '');
+    var type = typeWord((REVIEW.cycle || '').split('_').pop());
+    setText(c.meta, type.charAt(0).toUpperCase() + type.slice(1) + ' · Round ' + r.round + (last ? ' · ' + eventMeta(last) : ''));
+    setText(c.gate, gateText(r));
+    c.gate.className = 'rv-gate rv-piece' + (c.gate.textContent ? '' : ' hidden') + (r.gate && r.gate.outcome !== 'passed' ? ' warn' : '');
+    var links = [], amended = 0;
+    r.submissions.forEach(function (s) { links.push([s.action === 'AMEND' ? 'Amendment ' + (++amended) : 'Submission', s.id]); });
+    if (r.gate) links.push(['Gate entry', r.gate.id]);
+    links = links.filter(function (l) { return l[1]; });
+    links.forEach(function (l, i) {
+      var b = c.linkEls[i];
+      if (!b) { b = c.linkEls[i] = linkButton(function () { openRoundsEntry(b.dataset.entry); }); b.title = 'open this entry on the History tab'; c.links.appendChild(b); }
+      setText(b, l[0]); b.dataset.entry = l[1];
+    });
+    while (c.linkEls.length > links.length) c.links.removeChild(c.linkEls.pop());
+    var seen = {};
+    r.events.forEach(function (e, i) {
+      var k = reviewKey(e), v = c.events[k] || (c.events[k] = buildEvent());
+      seen[k] = true;
+      setText(v.label, r.events.length > 1 ? eventWord(e).word + ' · ' + eventMeta(e) : '');
+      setText(v.text, e.text); setText(v.note, eventNote(e));
+      v.link.classList.toggle('hidden', e.state !== 'open');
+      placeAt(c.body, v.row, i);
+    });
+    Object.keys(c.events).forEach(function (k) { if (!seen[k]) { c.body.removeChild(c.events[k].row); delete c.events[k]; } });
+    setText(c.owed, r.events.length ? (reviewOwed(r) || '') : '');      // re-armed by an answer: the review is owed again
+    var turns = turnsOf(r.round).length, lenses = lensesOf(r.round).length;
+    setText(c.logLabel, turns ? (turns > 1 ? 'Turn logs' : 'Turn log') : lenses ? 'Its logs are in the checks above' : r.events.length && ACT.read
+      ? 'No captured log' + (ACT.truncated ? ' in the newest ' + ACT.count + ' turns' : '') : '');
+  }
+  function turnHost(it) {                     // where a reviewer turn's row lives: its round's card, or the lane
+    var c = REVIEW.cycle && cycleKey(it) === REVIEW.cycle && REVIEW.cards[it.round];
+    return c ? c.turns : $('reviewer-timeline');
+  }
+  function homeTurnRows() {
+    Object.keys(RLANE.rows).forEach(function (id) { var rec = RLANE.rows[id]; if (rec.row.parentNode !== turnHost(rec.item)) insertRow(RLANE, rec); });
+  }
+  function newestDecision() {
+    var found = null;
+    ((REVIEW.rec && REVIEW.rec.reviews) || []).forEach(function (r) { r.events.forEach(function (e) { if (e.kind !== 'answer') found = { round: r.round, key: reviewKey(e), event: e }; }); });
+    return found;
+  }
+  function renderReviews() {
+    var list = $('reviewer-timeline'), rec = REVIEW.rec;
+    setText($('reviewer-warning'), REVIEW.warn);
+    if (rec) {
+      if (REVIEW.placed) onLaneScroll(list);
+      var newest = newestDecision(), arrived = newest && (!REVIEW.shown || REVIEW.shown.key !== newest.key);
+      var go = arrived && (!REVIEW.placed || !laneTouched());
+      if (arrived && REVIEW.placed && !(REVIEW.pending && REVIEW.pending.key === newest.key)) {
+        $('reviewer-said').textContent = 'New decision, round ' + newest.round + ': ' + eventWord(newest.event).word;
+      }
+      if (go) showDecision(newest, false);
+      else {
+        REVIEW.pending = arrived ? newest : null;
+        holdingPlace(list, patchCards);
+      }
+      if (!REVIEW.placed) { REVIEW.placed = true; REVIEW.touched = false; }
+    }
+    var cue = $('reviewer-new');
+    if (REVIEW.pending) cue.textContent = 'New decision · Round ' + REVIEW.pending.round;
+    cue.classList.toggle('hidden', !REVIEW.pending);
+    renderReviewerLaneScope();
+  }
+  function patchCards() {
+    var list = $('reviewer-timeline'), reviews = REVIEW.rec.reviews, inOrder = { earlier: [], lane: [] };
+    if (!REVIEW.box) {
+      REVIEW.box = el('div', 'rv-cards');
+      REVIEW.earlier = el('details', 'rv-earlier hidden');
+      REVIEW.summary = el('summary', 'rv-piece'); REVIEW.earlierBody = el('div', 'rv-earlier-body');
+      REVIEW.earlier.appendChild(REVIEW.summary); REVIEW.earlier.appendChild(REVIEW.earlierBody);
+      REVIEW.box.appendChild(REVIEW.earlier);
+    }
+    if (reviews.length && REVIEW.box.parentNode !== list) list.insertBefore(REVIEW.box, list.firstChild);
+    var from = REVIEW.shown ? REVIEW.shown.round : reviews.length ? reviews[reviews.length - 1].round : 0, seen = {};
+    reviews.forEach(function (r) {
+      var c = REVIEW.cards[r.round] || (REVIEW.cards[r.round] = buildCard(r.round));
+      seen[r.round] = true;
+      patchCard(c, r);
+      inOrder[r.round < from ? 'earlier' : 'lane'].push(c.row);
+    });
+    inOrder.earlier.forEach(function (row, i) { placeAt(REVIEW.earlierBody, row, i); });
+    inOrder.lane.forEach(function (row, i) { placeAt(REVIEW.box, row, i + 1); });
+    setText(REVIEW.summary, 'Earlier rounds (' + inOrder.earlier.length + ')');
+    REVIEW.earlier.classList.toggle('hidden', !inOrder.earlier.length);
+    var gone = Object.keys(REVIEW.cards).filter(function (n) { return !seen[n]; }).map(function (n) { var c = REVIEW.cards[n]; delete REVIEW.cards[n]; return c; });
+    homeTurnRows();
+    gone.forEach(function (c) { c.row.parentNode.removeChild(c.row); });
+  }
+
+  // ---- the reader's place ----
+  function laneTouched() {                    // has the reader done anything here since the shown decision was placed?
+    var s = window.getSelection && window.getSelection();
+    return REVIEW.touched || !!(s && !s.isCollapsed && $('reviewer-timeline').contains(s.anchorNode));
+  }
+  // make `d` the decision on show: earlier rounds folded, its first line at the top
+  function showDecision(d, pressed) {
+    var list = $('reviewer-timeline'), was = document.activeElement;
+    var focus = pressed || !!(was && was.classList && was.classList.contains('rv-head') && list.contains(was));
+    REVIEW.shown = d; REVIEW.pending = null;
+    LANE_FOLLOW[list.id] = false;
+    patchCards();
+    REVIEW.earlier.open = false;
+    var c = REVIEW.cards[d.round], v = c.events[d.key];
+    var target = v && c.body.children[0] !== v.row ? v.label : c.head;      // a later event of its round starts at its own label
+    list.scrollTop = Math.round(rowTopIn(list, target === c.head ? c.row : v.row));
+    rememberLane(list);
+    if (focus && target.focus) target.focus({ preventScroll: true });
+    REVIEW.touched = false;
+  }
+  function openNeedsYou() {
+    var card = $('needs-question'); if (!card) return;
+    var box = card.querySelector('textarea');
+    card.scrollIntoView({ block: 'center' });
+    if (box) box.focus({ preventScroll: true });
+  }
+  function openRoundsEntry(id) {
+    showTab('history');
+    var item = null;
+    [].forEach.call($('feed-list').children, function (n) { if (n.dataset.entry === id) item = n; });
+    if (!item) { $('panel-feed').scrollIntoView({ block: 'start' }); return; }
+    var more = item.querySelector('.link-btn');
+    if (more && !expandedFeed[id]) more.click();
+    item.scrollIntoView({ block: 'start' });
+    item.focus({ preventScroll: true });
+  }
+  ['wheel', 'touchmove', 'pointerdown', 'keydown', 'focusin'].forEach(function (t) {
+    $('reviewer-timeline').addEventListener(t, function () { REVIEW.touched = true; }, { passive: true });
+  });
+  $('reviewer-new').addEventListener('click', function () { if (REVIEW.pending) { showDecision(REVIEW.pending, true); renderReviews(); } });
+  // ---------- end Phase 92
 
   // ---------- Phase 37: Lead panel (text nodes only — the page holds the POST token) ----------
   // Phase 45: the panel is the lead LANE — the chat's messages are keyed rows

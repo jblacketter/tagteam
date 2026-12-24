@@ -136,8 +136,12 @@
           <div class="lane-state" id="lane-reviewer-state">—</div>
           <button type="button" class="link-btn hidden" id="btn-reviewer-last" aria-pressed="false" title="rows from earlier cycles">Show last session</button>
         </div>
-        <div class="timeline" id="reviewer-timeline" aria-live="polite"></div>
-        <button type="button" class="lane-new hidden" id="reviewer-new">new output ↓</button>
+        <!-- Phase 92: one card per round (the decision, its gate line, the whole text), turn logs folded inside.
+             Only a new decision is announced, not every line of a log. -->
+        <div class="rv-warning hidden" id="reviewer-warning" role="status"></div>
+        <div class="timeline" id="reviewer-timeline"></div>
+        <button type="button" class="lane-new hidden" id="reviewer-new">New decision</button>
+        <div class="sr-only" id="reviewer-said" aria-live="polite"></div>
         <div class="empty small hidden" id="reviewer-empty">No reviews yet.</div>
       </section>
     </div>

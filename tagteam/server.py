@@ -814,18 +814,16 @@ class CockpitRouter:
         elif path.startswith("/api/rounds/"):
             cycle_id = path[len("/api/rounds/"):]
             # Try format dispatcher (handles JSONL and legacy .md)
-            rounds = None
+            rounds = payload = None
             parts = cycle_id.rsplit("_", 1)
             if len(parts) == 2:
                 phase, cycle_type = parts
                 if self.cockpit:
-                    # Phase 34: additive `entries` / `rulings` /
-                    # `interjections` per round (same as `cycle rounds`).
-                    from tagteam.cycle import tail_rounds
-                    try:
-                        rounds = tail_rounds(phase, cycle_type, None, self.project_dir) or None
-                    except Exception:
-                        rounds = None
+                    # Phase 34: additive `entries` / `rulings` / `interjections` per round (same as
+                    # `cycle rounds`). Phase 92: plus `record`, what the reviewer lane shows.
+                    from tagteam import cockpit_api
+                    payload = cockpit_api.rounds_payload(self.project_dir, phase, cycle_type)
+                    rounds = payload["rounds"] or None
                 else:
                     rounds = read_cycle_rounds(phase, cycle_type, self.project_dir)
             if rounds is None:
@@ -835,7 +833,10 @@ class CockpitRouter:
                 cycle_path = Path(self.project_dir) / "docs" / "handoffs" / safe
                 if cycle_path.is_file():
                     rounds = extract_all_rounds(cycle_path)
-            if rounds is None:
+                    payload = None
+            if payload is not None:
+                h._send_json(payload)
+            elif rounds is None:
                 h._send_json({"rounds": [], "html": ""})
             else:
                 h._send_json({

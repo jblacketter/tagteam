@@ -349,6 +349,8 @@ class TestCockpitReads:
             r = c.get("/api/rounds/feat-x_plan")["json"]
             assert r["rounds"][0]["interjections"][0]["note"] == "n1"
             assert "entries" in r["rounds"][0] and "rulings" in r["rounds"][0]
+            assert r["record"]["complete"] is True and r["record"]["roster"]["lead"]         # Phase 92
+            assert c.get("/api/rounds/nope_plan")["json"]["rounds"] == []
             i = c.get("/api/interjections")["json"]           # defaults to the state's cycle
             assert i["pending"] == 1 and i["interjections"][0]["status"] == "pending"
             assert c.get("/api/interjections?phase=feat-x&type=plan")["json"]["pending"] == 1

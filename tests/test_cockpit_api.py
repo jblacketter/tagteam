@@ -122,7 +122,9 @@ class TestRoundsAndNotes:
         assert "html" in p
 
     def test_rounds_payload_missing_cycle(self, project):
-        assert capi.rounds_payload(project, "nope", "plan") == {"rounds": [], "html": ""}
+        p = capi.rounds_payload(project, "nope", "plan")
+        assert (p["rounds"], p["html"]) == ([], "")
+        assert p["record"]["complete"] is True and p["record"]["reviews"] == []      # Phase 92: nothing is missing
 
     def test_interjections_payload_status(self, project):
         _init_cycle(project)
