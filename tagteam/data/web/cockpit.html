@@ -120,12 +120,12 @@
         <div class="empty small hidden" id="lead-empty">No messages yet. Brainstorm, plan, or ask the lead to start a phase.</div>
         <div class="lead-status muted small" id="lead-status">Loading…</div>
         <form class="lead-form" id="lead-form">
-          <textarea id="lead-text" rows="3" placeholder="Message the lead… (Cmd/Ctrl-Enter to send)"></textarea>
+          <textarea id="lead-text" rows="3" aria-describedby="lead-hint" placeholder="Message the lead… (Enter to send, Shift+Enter for a new line)"></textarea>
           <div class="row">
-            <span class="muted small" id="lead-hint">Each message is one turn of the lead's own CLI, with the same permissions as its handoff turns.</span>
+            <span class="muted small" id="lead-hint">Enter to send, Shift+Enter for a new line. Each message is one turn of the lead's own CLI, with the same permissions as its handoff turns.</span>
             <span class="spacer"></span>
             <button class="btn btn-danger btn-small hidden" type="button" id="btn-lead-cancel" title="stop the running turn (tagteam cancel-turn)">Stop turn</button>
-            <button class="btn btn-primary" type="submit" id="btn-lead-send">Send</button>
+            <button class="btn btn-primary" type="submit" id="btn-lead-send" disabled>Send</button>
           </div>
         </form>
       </section>

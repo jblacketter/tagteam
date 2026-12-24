@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 91: Enter sends in the lead composer (lead-composer-keys)
-- **Status:** In progress (planning)
+- **Status:** In progress (implementation review)
 - **Description:** Plain Enter sends the lead message and Shift+Enter adds a line, with one eligibility check for the keys and the button, one request per intentional send, and drafts kept on refusal or error. Front end only. See `docs/phases/lead-composer-keys.md`.
 
 ### Phase 90: Verifying a review beside iTerm2 (reviewer-view-direction)

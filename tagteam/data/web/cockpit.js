@@ -1724,7 +1724,7 @@
         if (isRunning(rec.item) && rec.item.age_s != null) { rec.item.age_s += 1; setActStatus(rec); }
       });
     });
-    if (LEAD.sending) renderLeadGate();
+    if (LEAD.posting || LEAD.sending) renderLeadGate();
   }
 
   // ---- keyed row stores: rows keyed by item id, patched in place, never wiped ----
@@ -2214,7 +2214,7 @@
   // Phase 45: the panel is the lead LANE — the chat's messages are keyed rows
   // in #lead-timeline, merged in time with the lead's cycle-turn cards
   // (LLANE); nothing here wipes the container.
-  var LEAD = { list: [], current: null, conv: null, streamKey: null, cursor: {}, lines: {}, trimmed: {}, sending: false, sentAt: null, timer: null, msgRows: {} };
+  var LEAD = { list: [], current: null, conv: null, streamKey: null, cursor: {}, lines: {}, trimmed: {}, posting: false, sending: false, sentAt: null, timer: null, msgRows: {} };
   function leadStreamPath(cid) { return '/api/lead/' + encodeURIComponent(cid) + '/events' + (LEAD.cursor[cid] ? '?after=' + encodeURIComponent(LEAD.cursor[cid]) : ''); }
   function leadLines(cid, n) { var c = LEAD.lines[cid] = LEAD.lines[cid] || {}; return (c[n] = c[n] || []); }
   try { LEAD.current = localStorage.getItem('tagteam.cockpit.lead') || null; } catch (e) { /* ignore */ }
@@ -2232,7 +2232,8 @@
         o.textContent = (c.title || c.id) + ' · ' + (c.turns || 0) + ' message' + (c.turns === 1 ? '' : 's');
         sel.appendChild(o);
       });
-      if (!LEAD.current || !LEAD.list.some(function (c) { return c.id === LEAD.current; })) LEAD.current = LEAD.list.length ? LEAD.list[0].id : null;
+      // (a list answered before a conversation being sent to was created does not know it yet)
+      if (!LEAD.current || !LEAD.posting && !LEAD.list.some(function (c) { return c.id === LEAD.current; })) LEAD.current = LEAD.list.length ? LEAD.list[0].id : null;
       if (LEAD.current) sel.value = LEAD.current;
       sel.classList.toggle('hidden', !LEAD.list.length);
       renderLeadGate();
@@ -2240,23 +2241,30 @@
       LEAD.conv = null;
       renderLeadTimeline();
       var busyElsewhere = LEAD.slot && LEAD.slot.held && LEAD.slot.kind !== 'conversation';   // keep the gate line
-      if (LEAD.cfg.ok && !busyElsewhere) leadStatus('New chat with ' + (LEAD.cfg.agent || 'the lead') + ' — your first message starts it.');
+      if (LEAD.cfg.ok && !busyElsewhere && !LEAD.posting) leadStatus('New chat with ' + (LEAD.cfg.agent || 'the lead') + ' — your first message starts it.');
       else if (!LEAD.cfg.ok) leadStatus('');
     }).catch(function (e) { leadStatus('The chat is unavailable: ' + e, 'error'); });
   }
 
+  // Phase 91: the ONE answer to "may a message be sent now", for the button and the keys. `posting` is
+  // written only by sendLead(); `sending` follows every refresh, so it cannot guard a request in flight.
+  function leadBlocked() {
+    return !(LEAD.cfg && LEAD.cfg.ok) || LEAD.posting || LEAD.sending || !!(LEAD.slot && LEAD.slot.held);
+  }
   function renderLeadGate() {
-    var send = $('btn-lead-send'), ta = $('lead-text');
+    var ta = $('lead-text');
     var cfg = LEAD.cfg || {}, slot = LEAD.slot || {};
+    $('btn-lead-send').disabled = leadBlocked();
+    $('btn-lead-cancel').classList.add('hidden');
     if (!cfg.ok) {
-      send.disabled = true; ta.disabled = true;
+      ta.disabled = true;
       leadStatus('This page cannot run the lead yet: ' + (cfg.errors || []).join('; ') + ' — set agents.lead.headless in tagteam.yaml.', 'error');
       return;
     }
     if (slot.held && slot.kind !== 'conversation') {
       // a cycle turn is a different thing from this chat — name it, and point
       // at where its activity streams (this lane, or the reviewer's).
-      send.disabled = true; ta.disabled = false;
+      ta.disabled = false;
       var st = $('lead-status'); st.textContent = ''; st.className = 'lead-status muted small busy';
       var agents = (NOW && NOW.agents) || {};
       var who = slot.role === 'reviewer' ? (agents.reviewer || 'the reviewer') : (cfg.agent || agents.lead || 'the lead');
@@ -2269,17 +2277,17 @@
       st.appendChild(lnk); st.appendChild(document.createTextNode('. You can chat while turns are paused.'));
       return;
     }
-    if (LEAD.sending || (slot.held && slot.kind === 'conversation')) {
+    if (LEAD.posting || LEAD.sending || (slot.held && slot.kind === 'conversation')) {
       // Visibility of status: an unmistakable "working" state while your
       // message runs — spinner, who, elapsed — not a faint line.
-      send.disabled = true; ta.disabled = false;
+      ta.disabled = false;
       $('btn-lead-cancel').classList.remove('hidden');
       var st2 = $('lead-status'); st2.textContent = ''; st2.className = 'lead-status busy working';
       st2.appendChild(el('span', 'spin'));
       st2.appendChild(document.createTextNode((cfg.agent || 'The lead') + ' is working on your message' + (LEAD.sentAt ? ' · ' + fmtAge(Math.round((Date.now() - LEAD.sentAt) / 1000)) : '') + ' — its steps stream above.'));
       return;
     }
-    send.disabled = false; ta.disabled = false; $('btn-lead-cancel').classList.add('hidden');
+    ta.disabled = false;
     if (LEAD.conv) leadStatus((LEAD.conv.continuity ? 'memory: ' + LEAD.conv.continuity : '') + (LEAD.conv.turns && LEAD.conv.turns.length ? ' · ' + LEAD.conv.turns.length + ' message' + (LEAD.conv.turns.length === 1 ? '' : 's') : ''));
   }
 
@@ -2444,6 +2452,7 @@
   function loadConversation(cid, force) {
     return getJSON('/api/lead/' + encodeURIComponent(cid)).then(function (r) {
       if (!r.ok) throw new Error('conversation ' + r.status);
+      if (LEAD.current !== cid) return;               // another conversation was chosen meanwhile
       LEAD.conv = r.body; LEAD.slot = r.body.slot || LEAD.slot;
       var running = (r.body.turns || []).some(function (t) { return t.status === 'running'; });
       LEAD.sending = running;
@@ -2488,26 +2497,41 @@
     });
   });
   function sendLead() {
-    var ta = $('lead-text'); var text = ta.value.trim();
-    if (!text) return;
+    var ta = $('lead-text'), draft = ta.value, text = draft.trim();
+    if (!text || leadBlocked()) return;
+    LEAD.posting = true; LEAD.sentAt = Date.now(); renderLeadGate();      // before the first request: it covers /new too
+    var failed = function (msg, busy) {              // the draft stays, and another try is allowed
+      LEAD.posting = false; LEAD.sentAt = null; renderLeadGate();
+      leadStatus(msg, busy ? 'busy' : 'error'); toast('err', msg);        // the next refresh replaces the status line
+    };
     var go = function (cid) {
-      LEAD.sending = true; LEAD.sentAt = Date.now(); renderLeadGate();
       postJSON('/api/lead/' + encodeURIComponent(cid) + '/send', { text: text }).then(function (r) {
-        if (!r.ok) {
-          LEAD.sending = false; LEAD.sentAt = null;
-          leadStatus((r.body && r.body.message) || ('Send failed (' + r.status + ')'), r.body && r.body.busy ? 'busy' : 'error');
-          $('btn-lead-send').disabled = false;
-          return;
-        }
-        ta.value = '';
-        loadConversation(cid, true);
+        if (!r.ok) { failed((r.body && r.body.message) || ('Send failed (' + r.status + ')'), r.body && r.body.busy); return; }
+        if (ta.value === draft) ta.value = '';        // raw, not trimmed: anything typed since is kept whole
+        LEAD.slot = { held: true, kind: 'conversation' };                 // what accepting means; the reload has the rest
+        var done = function () { LEAD.posting = false; renderLeadGate(); };
+        loadConversation(cid, true).then(done, done);
+      }, function () {                                // it may have arrived: say so, never resend by itself
+        var msg = 'The send could not be confirmed. Check above before sending again.';
+        failed(msg);
+        loadConversation(cid, true).then(function () { if (!leadBlocked()) leadStatus(msg, 'error'); }, function () { /* still down: the message stands */ });
       });
     };
-    if (LEAD.current) go(LEAD.current);
-    else postJSON('/api/lead/new', {}).then(function (r) { if (r.ok) { LEAD.current = r.body.conversation.id; go(LEAD.current); } else toast('err', (r.body && r.body.message) || 'Could not start a chat'); });
+    if (LEAD.current) { go(LEAD.current); return; }
+    postJSON('/api/lead/new', {}).then(function (r) {
+      if (!r.ok) { failed((r.body && r.body.message) || 'Could not start a chat'); return; }
+      var cid = r.body.conversation.id;
+      if (!LEAD.current) LEAD.current = cid;
+      go(cid);
+    }, function () { failed('Could not start a chat: no answer from the server.'); });
   }
-  $('lead-form').addEventListener('submit', function (e) { e.preventDefault(); sendLead(); });
-  $('lead-text').addEventListener('keydown', function (e) { if ((e.metaKey || e.ctrlKey) && e.key === 'Enter') { e.preventDefault(); sendLead(); } });
+  $('lead-form').addEventListener('submit', function (e) { e.preventDefault(); sendLead(); $('lead-text').focus(); });   // disabling Send drops its focus
+  $('lead-text').addEventListener('keydown', function (e) {
+    if (e.key !== 'Enter' || e.isComposing || e.keyCode === 229) return;  // composing: Enter confirms a candidate
+    if ((e.shiftKey || e.altKey) && !e.metaKey && !e.ctrlKey) return;     // the browser's own new line
+    e.preventDefault();
+    if (!e.repeat) sendLead();
+  });
   $('btn-lead-cancel').addEventListener('click', function () {
     if (!LEAD.current) return;
     act($('btn-lead-cancel'), '/api/lead/' + encodeURIComponent(LEAD.current) + '/cancel', {}, { confirm: { title: 'Stop ' + ((LEAD.cfg && LEAD.cfg.agent) || 'the lead') + '\'s turn?', body: 'Stops the running agent process (identity-checked); the turn is recorded as cancelled — whatever it already did stays done.', labels: { ok: 'Stop the turn', cancel: 'Keep going', danger: true } } });
