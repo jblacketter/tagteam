@@ -215,3 +215,29 @@ await wait(); RESULT.sends = sends(); RESULT.sel = $('lead-select').value; RESUL
         r = page("""var go = hold('send'); type('hi'); $('btn-lead-send').focus(); $('btn-lead-send').click(); RESULT.first = document.activeElement.id;
 await wait(); $('note-text').focus(); go(); await wait(); RESULT.then = document.activeElement.id; RESULT.sends = sends();""")
         assert r["first"] == "lead-text" and r["then"] == "note-text" and len(r["sends"]) == 1
+
+
+class TestTheNewButton:
+    """Phase 93: New says what went wrong. The chat on screen stays, and nothing is retried by itself."""
+    TOASTS = "[].map.call($('toasts').children, function (n) { return n.textContent; })"
+
+    @pytest.mark.parametrize("script, says, unsure", [
+        ("{ status: 503, body: { ok: false, message: 'No lead here' } }", "No lead here", False),
+        ("{ status: 500, body: {} }", "Could not start a chat", False),
+        ("{ reject: true }", "Could not start a chat: no answer from the server.", True),
+        ("{ cut: true }", "Could not start a chat: the server's answer was incomplete.", True),
+        ("{ body: { ok: true, conversation: {} } }", "Could not start a chat: the server's answer was incomplete.", True)])
+    def test_each_failure_is_told(self, page, script, says, unsure):
+        """An unsure answer: the server did make the chat, and the list shows it."""
+        r = page(f"""pick('B'); await wait(); SCRIPT.new = {script}; if ({str(unsure).lower()}) LIST = ['N'].concat(LIST); $('btn-lead-new').click(); await wait();
+                     RESULT.toasts = {self.TOASTS}; RESULT.current = $('lead-select').value; RESULT.list = [].map.call($('lead-select').options, function (o) {{ return o.value; }});
+                     RESULT.news = news(); RESULT.off = $('btn-lead-new').disabled; $('btn-lead-new').click(); await wait(); RESULT.again = [news(), $('lead-select').value];""")
+        assert len(r["toasts"]) == 1 and r["toasts"][0].startswith(says) and ("check the chat list" in r["toasts"][0]) is unsure
+        assert r["current"] == "B" and r["list"] == (["N", "A", "B"] if unsure else ["A", "B"])
+        assert r["news"] == 1 and r["off"] is False and r["again"] == [2, "N"]
+
+    def test_a_double_click_is_one_chat(self, page):
+        r = page("""var go = hold('new'), b = $('btn-lead-new'); b.focus(); b.click(); b.click(); b.blur(); await wait();      // (a drawn page drops a disabled button's focus)
+                     RESULT.during = [news(), b.disabled]; go(); await wait();
+                    RESULT.after = [news(), b.disabled, $('lead-select').value, document.activeElement.id];""")
+        assert r["during"] == [1, True] and r["after"] == [1, False, "N", "btn-lead-new"]

@@ -1823,7 +1823,7 @@
     ids.forEach(function (id) {
       var rec = CHECKS.rows[id], it = rec.item, v = verdictFor(it);
       var chip = el('button', 'check-chip' + (isRunning(it) ? ' running' : (v ? ' ' + v.cls : '')) + (CHECK_OPEN === id ? ' open' : ''), checkChipText(it));
-      chip.type = 'button'; chip.dataset.id = id; chip.title = 'show this run\'s log';
+      chip.type = 'button'; chip.dataset.id = id; chip.title = isRunning(it) && it.kind === 'gate' ? 'its log is written when it ends' : 'show this run\'s log';
       chip.setAttribute && chip.setAttribute('aria-expanded', CHECK_OPEN === id ? 'true' : 'false');
       chip.addEventListener('click', function () { toggleCheck(id); });
       chips.appendChild(chip);
@@ -1863,14 +1863,15 @@
       });
       // A running row whose record vanished (marker gone, nothing recorded)
       // is not "running" any more and not "finished" either — say so.
+      // (All of its rows: the lists share one item, so they are found before any of them is changed.)
+      var gone = [];
       [ACT, RLANE, LLANE, CHECKS].forEach(function (store) {
-        Object.keys(store.rows).forEach(function (id) {
-          var rec = store.rows[id];
-          if (!seen[id] && isRunning(rec.item) && !rec.lost) {
-            rec.lost = true; rec.item.status = 'orphaned'; rec.item.detail = (rec.item.detail ? rec.item.detail + ' · ' : '') + 'the process went away without recording a result';
-            patchActRow(rec);          // its stream ends by itself once the log is drained
-          }
-        });
+        Object.keys(store.rows).forEach(function (id) { var rec = store.rows[id]; if (!seen[id] && isRunning(rec.item) && !rec.lost) gone.push(rec); });
+      });
+      gone.forEach(function (rec) {
+        rec.lost = true;
+        if (isRunning(rec.item)) { rec.item.status = 'orphaned'; rec.item.detail = (rec.item.detail ? rec.item.detail + ' · ' : '') + 'the process went away without recording a result'; }
+        patchActRow(rec);              // its stream ends by itself once the log is drained
       });
       var list = $('activity');
       $('activity-empty').classList.toggle('hidden', !!list.firstChild);
@@ -2007,6 +2008,7 @@
     rec.openBtn.classList.toggle('hidden', !(it.ref || rec.lines.length));
     if (!isRunning(it) && rec.lines.length && !rec.box.classList.contains('hidden')) rec.openBtn.textContent = 'hide';
     if (rec.store === RLANE || rec.store === LLANE) applyLaneScope(rec);   // className was just reset
+    if (it.kind === 'gate') showGateLog(rec);                // Phase 93: an open block follows the run's end
   }
   function refreshVerdicts() { Object.keys(RLANE.rows).forEach(function (id) { patchActRow(RLANE.rows[id]); }); renderChecks(); Object.keys(ACT.rows).forEach(function (id) { patchActRow(ACT.rows[id]); }); }
   function toggleActText(rec) {
@@ -2024,7 +2026,10 @@
   //   follow  the lane follows only while already at the bottom; scrolled back, the reader stays on the
   //           same LINE (measured in the scroller's coordinates — rowTopIn — not offsetTop)
   var BLOCK_CAP = 2000;
-  var NO_GATE_LOG = 'A pre-check keeps no turn log. Its verdict and any failing output are the gatekeeper\'s entry in the Rounds tab below (or: tagteam gate status).';
+  // Phase 93: a pre-check's log is written when its tests end, so there is nothing to stream; until then, and
+  // when there is no log, the block says so
+  var GATE_WAIT = 'The test output appears here when the pre-check ends.';
+  var GATE_LOST = 'The log could not be read. Close and open it to try again.';
   var LANE_UNREAD = {};            // containerId -> true while there is output the reader has not scrolled to
   var LANE_FOLLOW = {};            // containerId -> false once the READER scrolled away from the foot (default: follow)
   // A block opening, a header patch or a fold changes the lane's height without any scroll event; judging
@@ -2110,7 +2115,32 @@
     rec.lines = []; rec.noteEl = null;
     while (rec.box.firstChild) rec.box.removeChild(rec.box.firstChild);
   }
-  function noGateLog(rec) { if (!rec.folded && !rec.lines.length) appendActLine(rec, NO_GATE_LOG); }   // exactly one line, once
+  // One read per open block and recorded status: a block left open while the run ends fills by itself, a
+  // refresh never asks again, and closing it (foldBlock forgets gateFor) makes the next opening a new try.
+  function showGateLog(rec) {
+    var it = rec.item, status = it.status, gen = rec.gen || 0;
+    if (rec.folded || rec.gateFor === status) return;
+    rec.gateFor = status;
+    var say = function (text) { resetBlockLines(rec); rec.box.appendChild(lineNode(text)); };       // a sentence of the page's, not a line of the log
+    if (isRunning(it)) { say(GATE_WAIT); return; }
+    var none = 'This pre-check left no log.' + (it.detail ? ' Recorded: ' + it.detail + '.' : '') + ' A verdict, if it reached one, is the gatekeeper\'s entry in the Rounds tab.';
+    if (!it.stem) { say(none); return; }
+    if (!rec.lines.length) say('Reading the log…');
+    var fill = function (r) {
+      if (rec.folded || (rec.gen || 0) !== gen || rec.gateFor !== status) return;       // closed, reopened or re-read meanwhile
+      var b = (r && r.ok && r.body) || {};
+      if (!Array.isArray(b.lines) || b.error) { say(GATE_LOST); return; }
+      if (!b.path) { say(none); return; }
+      rec.logPath = b.path;
+      resetBlockLines(rec);
+      b.lines.forEach(function (l) { appendActLine(rec, l); });
+      if (!b.lines.length) say('(empty log)');
+      if (b.lines.length >= BLOCK_CAP) blockNote(rec, true);
+      var scroller = rec.store === CHECKS ? $('checks-log') : rec.box;
+      scroller.scrollTop = scroller.scrollHeight;                 // the verdict, or after a bounce the failure, is at the end
+    };
+    getJSON('/api/tail?kind=gate&stem=' + encodeURIComponent(it.stem) + '&lines=' + BLOCK_CAP).then(fill, function () { fill(null); });
+  }
   function appendActLine(rec, text) {
     if (rec.folded) return;                                   // a folded block holds no stream DOM, whatever arrives
     var list = laneOf(rec);
@@ -2142,9 +2172,7 @@
       rec.box.addEventListener('mouseenter', function () { rec.hover = true; });
       rec.box.addEventListener('mouseleave', function () { rec.hover = false; });
     }
-    // A pre-check writes no turn log (seen live: its stream URL is a 404 and the block sat empty). Say where
-    // its output is instead of asking for a log that cannot exist.
-    if (rec.item.kind === 'gate') noGateLog(rec);
+    if (rec.item.kind === 'gate') showGateLog(rec);           // a log of its own, never a turn's stream (that URL is a 404)
     else if (isRunning(rec.item)) attachActStream(rec);
     else if (!rec.lines.length) fillActLinesFromRecord(rec);
     restick(laneOf(rec));
@@ -2154,7 +2182,7 @@
     rec.gen = (rec.gen || 0) + 1;                             // anything still in flight for the old read is now stale
     rec.folded = true; rec.opened = false;
     if (rec.streamKey) { offStream(rec.streamKey, rec.store.name + ':' + rec.item.id); rec.streamKey = null; }
-    rec.cursor = null;
+    rec.cursor = null; rec.gateFor = null;
     var list = laneOf(rec);
     var drop = function () { resetBlockLines(rec); rec.box.classList.add('hidden'); rec.row.classList.remove('open'); };
     if (list) holdingPlace(list, drop, function () { return rec.row; }); else drop();
@@ -2177,7 +2205,7 @@
   }
   function fillActLinesFromRecord(rec) {
     var it = rec.item;
-    if (it.kind === 'gate') { noGateLog(rec); return; }
+    if (it.kind === 'gate') { showGateLog(rec); return; }
     if (!it.stem) { appendActLine(rec, '(no log recorded for this turn)'); return; }
     var gen = rec.gen || 0;
     getJSON('/api/tail?stem=' + encodeURIComponent(it.stem) + '&lines=' + BLOCK_CAP).then(function (r) {
@@ -2194,9 +2222,9 @@
   function attachActStream(rec) {
     var it = rec.item;
     if (rec.streamKey || rec.folded) return;
-    // A pre-check keeps no turn log: never ask for one — from ANY path (the already-open fast path of
+    // A pre-check has no turn stream: never ask for one — from ANY path (the already-open fast path of
     // openBlock and the flat list both came through here on the next refresh and drew a 404).
-    if (it.kind === 'gate') { noGateLog(rec); return; }
+    if (it.kind === 'gate') { showGateLog(rec); return; }
     var name = rec.store.name + ':' + it.id;
     var gen = rec.gen || 0;
     var live = function () { return !rec.folded && (rec.gen || 0) === gen; };
@@ -2831,10 +2859,27 @@
   });
   $('btn-reviewer-last').addEventListener('click', function () { toggleLastSession(); });
   $('btn-lead-last').addEventListener('click', function () { toggleLastSession(); });
+  // Phase 93: one request for a chat, answered with an id or a reason (never a rejection). `unsure`: the server
+  // may have made it although the answer did not say so.
+  function newChat() {
+    return postJSON('/api/lead/new', {}).then(function (r) {
+      if (!r.ok) return { error: (r.body && r.body.message) || 'Could not start a chat' };
+      var cid = r.body.conversation && r.body.conversation.id;
+      return cid ? { id: cid } : { error: 'Could not start a chat: the server\'s answer was incomplete.', unsure: true };     // postJSON reads a cut-off body as {}
+    }, function () { return { error: 'Could not start a chat: no answer from the server.', unsure: true }; });
+  }
   $('btn-lead-new').addEventListener('click', function () {
-    postJSON('/api/lead/new', {}).then(function (r) {
-      if (!r.ok) { toast('err', (r.body && r.body.message) || 'Could not start a chat'); return; }
-      LEAD.current = r.body.conversation.id; try { localStorage.setItem('tagteam.cockpit.lead', LEAD.current); } catch (e) { /* ignore */ }
+    var btn = this, focused = document.activeElement === btn;
+    btn.disabled = true;                              // one chat per click, and a double click is one
+    newChat().then(function (n) {
+      btn.disabled = false;
+      if (focused && document.activeElement === document.body) btn.focus();        // disabling dropped it
+      if (n.error) {
+        toast('err', n.error + (n.unsure ? ' It may have been made anyway: check the chat list before trying again.' : ''));
+        if (n.unsure) loadLead();                     // the list as it is now; the chat on screen stays
+        return;
+      }
+      LEAD.current = n.id; try { localStorage.setItem('tagteam.cockpit.lead', LEAD.current); } catch (e) { /* ignore */ }
       loadLead(true);
     });
   });
@@ -2862,13 +2907,11 @@
       }, unconfirmed);
     };
     if (LEAD.current) { go(LEAD.current); return; }
-    postJSON('/api/lead/new', {}).then(function (r) {
-      if (!r.ok) { failed((r.body && r.body.message) || 'Could not start a chat'); return; }
-      var cid = r.body.conversation && r.body.conversation.id;
-      if (!cid) { failed('Could not start a chat: the server\'s answer was incomplete.'); return; }
-      if (!LEAD.current) LEAD.current = cid;
-      go(cid);
-    }, function () { failed('Could not start a chat: no answer from the server.'); });
+    newChat().then(function (n) {
+      if (n.error) { failed(n.error); return; }
+      if (!LEAD.current) LEAD.current = n.id;
+      go(n.id);
+    });
   }
   $('lead-form').addEventListener('submit', function (e) { e.preventDefault(); sendLead(); $('lead-text').focus(); });   // disabling Send drops its focus
   $('lead-text').addEventListener('keydown', function (e) {

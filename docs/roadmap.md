@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 93: Two small cockpit fixes (cockpit-small-fixes)
-- **Status:** In progress (planning)
+- **Status:** In progress (implementation review)
 - **Description:** A pre-check's chip opens the log the gate already writes, instead of saying there is none, and the New button in the lead lane says what went wrong when its request fails or is cut off. Arbiter request, 2026-12-24; the ideas from the cockpit research come after it. See `docs/phases/cockpit-small-fixes.md`.
 
 ### Phase 92: The reviewer lane shows the review (reviewer-view)

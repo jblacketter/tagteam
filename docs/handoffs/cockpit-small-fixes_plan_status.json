@@ -1,0 +1,25 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 1,
+  "phase": "cockpit-small-fixes",
+  "type": "plan",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-24",
+  "baseline": {
+    "sha": "158295d0ad1887d465c8828fb8c1b0900c13da83",
+    "dirty_paths": [],
+    "captured_at": "2026-12-24T21:29:38.849492+00:00",
+    "source": "plan-init"
+  },
+  "impl_boundary": {
+    "sha": "158295d0ad1887d465c8828fb8c1b0900c13da83",
+    "dirty": {
+      "docs/handoffs/cockpit-small-fixes_plan_rounds.jsonl": "474f60a7bad07395e3ec1b0428d0cb23df33246bc0e119079902c7d8e54fdd3d",
+      "docs/handoffs/cockpit-small-fixes_plan_status.json": "7550b865598fe47549833045d2dd44e69f6c62cf1dee4194a54780bf1675508a"
+    },
+    "captured_at": "2026-12-24T21:30:07.759365+00:00",
+    "source": "plan-approve"
+  }
+}

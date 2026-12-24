@@ -122,6 +122,6 @@ Throwaway project on port 8768, headless watcher started from the page. Four mes
   The header shows only the folder name, with the full path in its tooltip. Drafted as Phase 88
   (`cockpit-project-location`).
 
-## 2026-12-24: the New button and a cut-off answer (found in the Phase 91 review)
+## 2026-12-24: the New button and a cut-off answer (found in the Phase 91 review): ADDRESSED by Phase 93
 - `btn-lead-new` reads `r.body.conversation.id` without checking it. If the answer is cut off after its headers,
   the page raises an error and shows no message. It blocks nothing. The composer's own path was fixed in Phase 91.
