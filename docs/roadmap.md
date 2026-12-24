@@ -9,11 +9,11 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 94: Since I last looked (since-last-looked)
-- **Status:** In progress. Impl approved round 2 (2026-12-24); gate: 3,122 passed, 7 skipped at `4d90491`. The arbiter tries it before the merge.
+- **Status:** ✅ Complete. Impl approved round 2 (2026-12-24); gate: 3,122 passed, 7 skipped at `4d90491`. Merged (PR #84). Released in 3.14.22. The arbiter tried it in Brave before the merge and reported that it works.
 - **Description:** One line in the cockpit that says which reviews, questions and escalations were recorded since the arbiter last cleared it, in any phase, with the full texts behind it. The first of the ideas from the Phase 89 research, chosen by the arbiter on 2026-12-24. See `docs/phases/since-last-looked.md`.
 
 ### Phase 93: Two small cockpit fixes (cockpit-small-fixes)
-- **Status:** ✅ Complete. Impl approved round 2 (2026-12-24); gate: 3,041 passed, 7 skipped at `62d88f8`. Merged (PR #83). Not released yet.
+- **Status:** ✅ Complete. Impl approved round 2 (2026-12-24); gate: 3,041 passed, 7 skipped at `62d88f8`. Merged (PR #83). Released in 3.14.22.
 - **Description:** A pre-check's chip opens the log the gate already writes, instead of saying there is none, and the New button in the lead lane says what went wrong when its request fails or is cut off. Arbiter request, 2026-12-24; the ideas from the cockpit research come after it. See `docs/phases/cockpit-small-fixes.md`.
 
 ### Phase 92: The reviewer lane shows the review (reviewer-view)

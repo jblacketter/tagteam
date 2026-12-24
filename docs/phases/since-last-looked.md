@@ -4,7 +4,7 @@
 - [x] Planning (approved round 2, 2026-12-24)
 - [x] Implementation
 - [x] Implementation Review (approved round 2, 2026-12-24; gate: 3,122 passed, 7 skipped at `4d90491`)
-- [ ] Complete
+- [x] Complete (merged as PR #84; the arbiter tried it in Brave before the merge and reported that it works)
 
 ## Summary
 The arbiter comes back to the cockpit and has to work out what happened from two lanes that show only the
