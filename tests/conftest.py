@@ -50,3 +50,13 @@ def _no_real_claude_cli(monkeypatch):
     means "no CLI" (→ plugin not installed); tests that want a plugin point
     TAGTEAM_CLAUDE_BIN at a fake (tests/_plugin_env.py)."""
     monkeypatch.setenv("TAGTEAM_CLAUDE_BIN", "")
+
+
+@pytest.fixture(autouse=True)
+def _fresh_project_root(monkeypatch):
+    """Phase 84: `state._resolve_project_root()` remembers its first answer for
+    the life of the process. That is right for one CLI run and wrong for a
+    suite: a test would write into the project an earlier test resolved."""
+    from tagteam import state
+
+    monkeypatch.setattr(state, "_cached_project_root", None)
