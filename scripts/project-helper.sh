@@ -74,7 +74,7 @@ case "$command" in
 
   install-dev)
     # Install dev dependencies
-    pip install -e ".[dev]"
+    pip install -e . --group dev   # needs pip 25.1+
     ;;
 
   help|*)

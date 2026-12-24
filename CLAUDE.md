@@ -12,7 +12,8 @@ This repo is **also** a tagteam-managed project (it has its own `tagteam.yaml`, 
 
 ```bash
 # Tests
-pytest                            # full suite
+pytest                            # full suite, one process (what CI runs)
+pytest -n 6 --dist worksteal      # full suite in parallel (what the gate runs)
 pytest tests/test_cycle.py        # single file
 pytest tests/test_cycle.py::test_x # single test
 ./scripts/project-helper.sh test  # convenience wrapper
@@ -20,6 +21,7 @@ pytest tests/test_cycle.py::test_x # single test
 # Local install for development
 pip install -e .
 pip install -e '.[tui]'           # with the textual TUI
+pip install --group dev           # pytest + pytest-xdist (pip 25.1+; the gate needs xdist)
 
 # Run the CLI from source (no install required)
 python -m tagteam <command>

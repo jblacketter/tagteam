@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 85: The gate runs the suite in parallel (parallel-gate)
+- **Status:** In review (implementation). See `docs/phases/parallel-gate.md`.
+- **Description:** Every submission waits about 6 min 20 s for one full-suite run. Run this repo's gate with 6 `pytest-xdist` workers (about 75 to 80 s on the arbiter's Mac), as a development-only dependency group. CI stays in one process as an independent check. Fixes a bench test that inspected the machine's shared temp directory. No change to the gatekeeper or to other projects.
+
 ### Phase 84: Tests start with no remembered project root (test-root-isolation)
 - **Status:** ✅ Complete. Impl approved round 1 (2026-12-23); gate: 2,810 passed, 7 skipped at `b7d302b`. Merged (PR #73). Released in 3.14.16. See `docs/phases/test-root-isolation.md`.
 - **Description:** The project-root resolver remembers its first answer for the life of the process, so a test could write into the project an earlier test resolved, and a focused run could fail where the full suite passes. Clear it before every test. Tests only; no product change.
