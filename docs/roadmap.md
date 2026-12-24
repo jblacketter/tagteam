@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 89: What the cockpit should be beside the terminal (cockpit-beside-terminal)
-- **Status:** ✅ Complete (research only, no implementation). Document approved round 3 (2026-12-24); the arbiter has not picked a direction yet. See `docs/phases/cockpit-beside-terminal.md`.
+- **Status:** ✅ Complete (research only, no implementation). Document approved round 3 (2026-12-24); the arbiter likes the proposed reviewer view and wants a codex-led review of the direction before anything is built. See `docs/phases/cockpit-beside-terminal.md`.
 - **Description:** The arbiter still prefers iTerm2 tabs to the cockpit, and finds the reviewer lane's command output hard to read. Collect evidence, prior art and ideas from both agents, and recommend an order for later phases. Documentation only.
 
 ### Phase 88: The cockpit shows where the project is (cockpit-project-location)
