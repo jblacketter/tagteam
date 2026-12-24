@@ -3,7 +3,7 @@
 ## Status
 - [x] Planning: approved round 1 (2026-12-24)
 - [x] Implementation
-- [ ] Implementation Review
+- [x] Implementation Review: approved round 2 (2026-12-24); gate: 2,915 passed, 7 skipped at `eb11200`
 - [ ] Complete
 
 ## Summary
@@ -106,3 +106,18 @@ Automated, with the whole shipped page in Chromium and only the network stubbed 
 By hand in Brave, because scripted key events do not insert text: type two lines with Shift+Enter,
 paste several lines, confirm an input method candidate with Enter, then send with Enter and see one
 message in the conversation. This is reported separately from the automated results.
+
+## Closeout
+Impl review round 1 found that an answer cut off after its headers read as success, which left Send
+disabled after `/api/lead/new`. Fixed there and in `/send`, with regressions.
+
+Checked with real key events in headless Brave against a stubbed network: Shift+Enter, a multi-line
+insert, Enter during composition, Enter and held repeats. Not checked: a real clipboard paste, a real
+input method, and a message to a live lead.
+
+```
+Phase report: lead-composer-keys: plan approved r1 · impl approved r2
+  plan   1 round · 0 change requests · 0 bounces
+  impl   2 rounds · 1 change request · 0 bounces · gate 2 runs, 2m 50s
+  time   start→approve 8m 58s · implementation before first submit 4m 38s
+```
