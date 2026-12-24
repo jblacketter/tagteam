@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 87: The completion notice says what happened (completion-notice-wording)
-- **Status:** Impl approved round 2 (2026-12-23); gate: 2,825 passed, 7 skipped at `82422a0`. The new text has not been seen in a live terminal. See `docs/phases/completion-notice-wording.md`.
+- **Status:** ✅ Complete. Impl approved round 2 (2026-12-23); gate: 2,825 passed, 7 skipped at `82422a0`. Merged (PR #76). Released in 3.14.19. The new text has not been seen in a live terminal. See `docs/phases/completion-notice-wording.md`.
 - **Description:** When an implementation is approved, a terminal watcher types the standard "act on your turn" text to the lead, although no turn is due. The lead spends a turn finding that out. Say what happened instead; the approved-plan notice, which does ask for work, is unchanged.
 
 ### Phase 86: The watcher pidfile is replaced atomically (atomic-watcher-pidfile)

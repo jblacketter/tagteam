@@ -4,7 +4,7 @@
 - [x] Planning (arbiter: "let's continue, your choice", 2026-12-23; no plan cycle, a small wording fix)
 - [x] Implementation
 - [x] Implementation Review: approved round 2 (2026-12-23); gate: 2,825 passed, 7 skipped at `82422a0`
-- [ ] Complete
+- [x] Complete: merged (PR #76), released in 3.14.19 (2026-12-24)
 
 ## Summary
 When a cycle ends, a terminal watcher (iTerm2, Terminal.app, tmux) types a notice to the lead. It
