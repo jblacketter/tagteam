@@ -4,7 +4,7 @@
 - [x] Research and lead's ideas drafted (2026-12-24)
 - [x] Reviewer's ideas recorded (round 1, 2026-12-24)
 - [x] Plan review: approved round 3 (2026-12-24)
-- [ ] Arbiter picks a direction
+- [x] Arbiter likes the proposed reviewer view (2026-12-24); see "Arbiter's response"
 - No implementation cycle. Approval of this document closes the phase; it does not authorize code.
 
 ## Summary
@@ -266,6 +266,22 @@ codex · reviewer · implementation · round 1                          24s
 **Only the arbiter can answer:** the last time he left the cockpit for iTerm2, what did he expect to be
 able to do next? Reading points to the view above. Typing or interrupting points to control, and then
 the page should not try to replace the tab.
+
+## Arbiter's response (2026-12-24, after approval)
+The lead made one static page showing today's reviewer lane next to the proposed view, with the real
+Phase 82 approval, the real Phase 88 change request, and a review still running. It is a throwaway in
+the arbiter's checkout, not in git: `.tagteam/examples/review-view.html`. His answer: "that is good, I
+like that."
+
+He wants one more handoff first, with codex as lead, "for another full review", and will probably
+switch back to claude as lead "before we build anything". So the next cycle reviews the direction and
+builds nothing.
+
+Worth examining there:
+- The view is cleaner, but the change request's own text is still dense. Should reviewers write the
+  entry differently?
+- A running review shows almost nothing, because codex wrote only one progress note. Is that enough?
+- Choices 2 and 3 above, and the question only the arbiter can answer, are still open.
 
 ## Files
 - `docs/phases/cockpit-beside-terminal.md` (this document)
