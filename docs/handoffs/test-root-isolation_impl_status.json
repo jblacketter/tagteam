@@ -1,0 +1,16 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 1,
+  "phase": "test-root-isolation",
+  "type": "impl",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-24",
+  "baseline": {
+    "sha": "b7d302bfcd24d131b11a8058948dcbd1e21e3167",
+    "dirty_paths": [],
+    "captured_at": "2026-12-24T04:59:53.734052+00:00",
+    "source": "impl-init-fallback"
+  }
+}
