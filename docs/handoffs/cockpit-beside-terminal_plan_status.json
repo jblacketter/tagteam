@@ -1,0 +1,30 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 3,
+  "phase": "cockpit-beside-terminal",
+  "type": "plan",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-24",
+  "baseline": {
+    "sha": "f0e7eecadc83f7db7c63e4d90bddb9dcdb8ca3e2",
+    "dirty_paths": [
+      " M docs/roadmap.md",
+      "?? docs/phases/cockpit-beside-terminal.md"
+    ],
+    "captured_at": "2026-12-24T18:43:59.394185+00:00",
+    "source": "plan-init"
+  },
+  "impl_boundary": {
+    "sha": "f0e7eecadc83f7db7c63e4d90bddb9dcdb8ca3e2",
+    "dirty": {
+      "docs/roadmap.md": "87a2b2c6a816eb8a7316f9394704faaa0413aa3c1665233b32502b7be3d65c64",
+      "docs/handoffs/cockpit-beside-terminal_plan_rounds.jsonl": "9f14feba505b2c0fcc356022db6fb14d731b7c1e210ecf63829a02c019829098",
+      "docs/handoffs/cockpit-beside-terminal_plan_status.json": "09b897edcfc18fdc2ab15fb3dc88a0024f987d9c94a1cc5bd64b750e42a0796f",
+      "docs/phases/cockpit-beside-terminal.md": "fcd27486a2827efefe180a4e2bc86c9ad8769333b23219df7329fa0836e0aa7e"
+    },
+    "captured_at": "2026-12-24T18:46:48.997910+00:00",
+    "source": "plan-approve"
+  }
+}
