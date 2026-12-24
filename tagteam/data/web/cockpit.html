@@ -16,8 +16,12 @@
 <header class="now" id="now">
   <div class="now-row">
     <div class="brand">
-      <span class="brand-name" id="now-project" title="project directory">…</span>
-      <span class="brand-sub">Tagteam cockpit <span class="version" id="now-version"></span></span>
+      <div class="brand-line">
+        <span class="brand-name" id="now-project" title="project directory">…</span>
+        <span class="brand-sub">Tagteam cockpit <span class="version" id="now-version"></span></span>
+      </div>
+      <!-- Phase 88: where the project is. Two spans so CSS can cut a long path in the middle. -->
+      <button class="brand-path hidden" id="now-path" type="button"><span class="path-head" id="now-path-head"></span><span class="path-tail" id="now-path-tail"></span></button>
     </div>
     <div class="now-chips" id="now-chips">
       <span class="chip" id="chip-cycle" title="the phase in progress: name — plan or implementation, round — and its state">—</span>

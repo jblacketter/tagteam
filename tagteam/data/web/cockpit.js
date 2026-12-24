@@ -157,6 +157,7 @@
     setVerdictCycle(CYCLE_ID); setLaneCycle(CYCLE_ID);   // Phase 58: a new cycle clears chips and the reviewer lane
     var projName = (n.project_dir || '').split('/').filter(Boolean).slice(-1)[0] || 'project';
     $('now-project').textContent = projName; $('now-project').title = n.project_dir || '';
+    renderPath(n);
     document.title = projName + ' — Tagteam';
 
     // phase chip: "lead-gen-rebuild — implementation, round 2 — approved"
@@ -226,6 +227,37 @@
   });
   // (Phase 43: the tail drawer is gone — the running Activity row streams
   // the same log, and Cancel lives on that row.)
+
+  // ---------- Phase 88: Project path (text nodes only) ----------
+  // Shows `project_dir_display` (the server knows the home folder, the browser
+  // does not); copies `project_dir`, the full path. CSS does the cutting.
+  var PATH_WHOLE = 36, PATH_TAIL = 24;   // characters: up to WHOLE is never cut; a longer path always shows its last TAIL
+  var PATH = { full: '', shown: '' };
+  function splitPath(p) {
+    var c = Array.from(p);
+    var at = c.length <= PATH_WHOLE ? 0 : c.length - PATH_TAIL;
+    return { head: c.slice(0, at).join(''), tail: c.slice(at).join('') };
+  }
+  function renderPath(n) {
+    var full = n.project_dir || '', shown = n.project_dir_display || full;
+    if (full === PATH.full && shown === PATH.shown) return;
+    PATH.full = full; PATH.shown = shown;
+    var parts = splitPath(shown), btn = $('now-path');
+    $('now-path-head').textContent = parts.head;
+    $('now-path-tail').textContent = parts.tail;
+    btn.title = full + '\nclick to copy';
+    btn.setAttribute('aria-label', 'Copy project path ' + full);
+    btn.classList.toggle('hidden', !full);
+  }
+  function copyPath() {
+    var full = PATH.full;
+    // A missing navigator.clipboard throws in the executor, so it rejects like a refusal does.
+    return new Promise(function (resolve) { resolve(navigator.clipboard.writeText(full)); }).then(
+      function () { toast('ok', 'Copied ' + full); },
+      function () { toast('err', 'Could not copy. The project path is:\n' + full); });
+  }
+  $('now-path').addEventListener('click', copyPath);
+  // ---------- end Phase 88 ----------
 
   // ---------- Phase 68: Turn bar + watcher drawer (text nodes only — the page holds the POST token) ----------
   // The sentence, its tone and its age come from the server (`n.headline`,

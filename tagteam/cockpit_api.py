@@ -419,6 +419,19 @@ def headline(facts: dict, launch: dict | None = None) -> dict:
     return out("idle", "idle", "Nothing in progress")
 
 
+def display_path(path: str | Path) -> str:
+    """`path` with the home folder shown as `~` (Phase 88), for reading only.
+    Compared by path component, so `/Users/jackson` is not inside
+    `/Users/jack`. Outside home, or with no usable home, it is the full path."""
+    try:
+        home = Path.home()
+        if home.is_absolute():
+            return str(Path("~") / Path(path).relative_to(home))
+    except (ValueError, RuntimeError, OSError):
+        pass
+    return str(path)
+
+
 def now_payload(project_dir: str | Path) -> dict:
     """State, owed role (+ how long owed), in-flight, pause marker, watcher
     liveness, briefer flag, agents, and a pending-notes count."""
@@ -499,6 +512,7 @@ def now_payload(project_dir: str | Path) -> dict:
         "agents": {"lead": lead, "reviewer": reviewer},
         "pending_notes": pending_notes,
         "project_dir": str(root),
+        "project_dir_display": display_path(root),   # Phase 88: for this page, not in read_api.STABLE
     }
 
 

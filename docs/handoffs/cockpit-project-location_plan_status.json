@@ -1,0 +1,30 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 1,
+  "phase": "cockpit-project-location",
+  "type": "plan",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-24",
+  "baseline": {
+    "sha": "3d8d6389613ee9cb0b19d7ae173df5f31f6bb631",
+    "dirty_paths": [
+      " M docs/roadmap.md",
+      "?? docs/phases/cockpit-project-location.md"
+    ],
+    "captured_at": "2026-12-24T16:35:27.576551+00:00",
+    "source": "plan-init"
+  },
+  "impl_boundary": {
+    "sha": "3d8d6389613ee9cb0b19d7ae173df5f31f6bb631",
+    "dirty": {
+      "docs/roadmap.md": "1b31e242bb057a7a3b0e5547f22d7db894b217d6f75d02aa340d679226ddc66a",
+      "docs/handoffs/cockpit-project-location_plan_rounds.jsonl": "48ffb2ae406d82a9a8b14330bce7cab02f9832d95a151de0f31ed63f1a5189fb",
+      "docs/handoffs/cockpit-project-location_plan_status.json": "bd3b9969c57ad02eabb0513f9343662164cdb04dbb85f2c8437ce0298b3e2d2a",
+      "docs/phases/cockpit-project-location.md": "a58c9f347113ef0092d9eecd2395192db6f92f046ef23f7dd6f2e8ea17e2fb13"
+    },
+    "captured_at": "2026-12-24T16:35:52.330809+00:00",
+    "source": "plan-approve"
+  }
+}
