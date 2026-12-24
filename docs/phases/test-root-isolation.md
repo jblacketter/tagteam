@@ -4,7 +4,7 @@
 - [x] Planning (arbiter: "let's continue, your choice", 2026-12-23; no plan cycle, a small test-only change)
 - [x] Implementation
 - [x] Implementation Review: approved round 1 (2026-12-23); gate: 2,810 passed, 7 skipped at `b7d302b`
-- [ ] Complete
+- [x] Complete: merged 2026-12-23 (PR #73), released in 3.14.16
 
 ## Summary
 `state._resolve_project_root()` remembers its first answer for the life of the process. That is
