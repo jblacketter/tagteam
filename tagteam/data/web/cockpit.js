@@ -231,23 +231,45 @@
   // ---------- Phase 88: Project path (text nodes only) ----------
   // Shows `project_dir_display` (the server knows the home folder, the browser
   // does not); copies `project_dir`, the full path. CSS does the cutting.
-  var PATH_WHOLE = 36, PATH_TAIL = 24;   // characters: up to WHOLE is never cut; a longer path always shows its last TAIL
+  // Widths in Latin characters: up to WHOLE is never cut; a longer path always shows its last TAIL.
+  // Measured, not counted: a CJK character or an emoji takes about the room of two.
+  var PATH_WHOLE = 36, PATH_TAIL = 24;
   var PATH = { full: '', shown: '' };
+  function pathChars(p) {   // whole characters: a cut must not part a letter from its combining mark
+    if (!(window.Intl && Intl.Segmenter)) return Array.from(p);
+    return Array.from(new Intl.Segmenter().segment(p), function (s) { return s.segment; });
+  }
+  // Needs the button on screen: the tail span is the ruler.
   function splitPath(p) {
-    var c = Array.from(p);
-    var at = c.length <= PATH_WHOLE ? 0 : c.length - PATH_TAIL;
-    return { head: c.slice(0, at).join(''), tail: c.slice(at).join('') };
+    var tail = $('now-path-tail'), range = document.createRange();
+    function width(from) {
+      range.setStart(tail.firstChild, from); range.setEnd(tail.firstChild, tail.firstChild.length);
+      return range.getBoundingClientRect().width;
+    }
+    tail.textContent = '0'.repeat(PATH_WHOLE);
+    var whole = width(0) + 0.5, most = whole * PATH_TAIL / PATH_WHOLE;
+    tail.textContent = p;
+    if (!p || width(0) <= whole) return { head: '', tail: p };
+    var c = pathChars(p), at = p.length;
+    while (c.length) {
+      var next = at - c.pop().length;
+      if (width(next) > most) break;
+      at = next;
+    }
+    return { head: p.slice(0, at), tail: p.slice(at) };
   }
   function renderPath(n) {
     var full = n.project_dir || '', shown = n.project_dir_display || full;
     if (full === PATH.full && shown === PATH.shown) return;
     PATH.full = full; PATH.shown = shown;
-    var parts = splitPath(shown), btn = $('now-path');
+    var btn = $('now-path');
+    btn.classList.toggle('hidden', !full);
+    $('now-path-head').textContent = '';
+    var parts = splitPath(shown);
     $('now-path-head').textContent = parts.head;
     $('now-path-tail').textContent = parts.tail;
     btn.title = full + '\nclick to copy';
     btn.setAttribute('aria-label', 'Copy project path ' + full);
-    btn.classList.toggle('hidden', !full);
   }
   function copyPath() {
     var full = PATH.full;

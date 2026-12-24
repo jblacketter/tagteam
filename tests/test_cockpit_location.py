@@ -74,7 +74,12 @@ function measure() {
   var q = function (id) { return $(id).getBoundingClientRect(); };
   var b = q('now-path'), h = q('now-path-head'), t = q('now-path-tail'), name = q('now-project'), bar = q('now');
   var head = $('now-path-head'), ch = t.width / Math.max(1, $('now-path-tail').textContent.length);
-  return { text: $('now-path').textContent, head: head.textContent, tail: $('now-path-tail').textContent,
+  // where the last `n` code units are drawn, and whether all of that is inside the button
+  var drawn = function (id, n) { var node = $(id).firstChild, r = document.createRange();
+    r.setStart(node, Math.max(0, node.length - n)); r.setEnd(node, node.length); return r.getBoundingClientRect(); };
+  var end = drawn('now-path-tail', 6);
+  return { text: $('now-path').textContent, endVisible: end.width > 0 && end.left >= b.left - 0.5 && end.right <= b.right + 0.5,
+           tailTextInside: drawn('now-path-tail', 1e6).left >= b.left - 0.5, head: head.textContent, tail: $('now-path-tail').textContent,
            visible: b.width > 0 && b.height > 0, below: b.top >= name.bottom - 1,
            headCut: head.scrollWidth > head.clientWidth, headChars: h.width / ch,
            gap: head.textContent ? t.left - h.right : 0, tailInside: t.right <= b.right + 0.5 && t.left >= b.left - 0.5,
@@ -164,6 +169,31 @@ class TestPathLineInARealBrowser:
         assert r["headCut"] is cut and r["tailInside"] and r["inHeader"] and not r["overflow"]
         if cut:
             assert r["headChars"] >= 7.5 and r["tail"] == LONG[-24:]
+
+    # Full-width glyphs take about twice the room of a Latin letter, so characters cannot be counted.
+    # Below and above the 36 characters that are never cut in Latin text; emoji are wider still.
+    @pytest.mark.parametrize("path", ["~/資料/" + "資料/" * 9 + "本番", "~/資料/" + "資料/" * 19 + "本番",
+                                      "~/資料/" + "📁" * 40 + "資料/本番"], ids=["34", "64", "emoji"])
+    def test_wide_glyphs_in_a_narrow_window_keep_both_ends(self, path):
+        r = _run(_show(path) + "RESULT = measure();", frame_width=360)
+        assert r["viewport"] == 360 and r["text"] == path
+        assert r["endVisible"] and r["tailInside"] and r["tailTextInside"] and r["tail"].endswith("資料/本番")
+        assert r["headCut"] and r["headChars"] >= 3 and r["head"].startswith("~/資料")
+        assert r["inHeader"] and not r["overflow"]
+
+    def test_wide_glyphs_with_room_are_not_cut(self):
+        path = "~/" + "資料/" * 10 + "本番"
+        r = _run(_show(path) + "RESULT = measure();")
+        assert r["text"] == path and not r["headCut"] and abs(r["gap"]) < 0.5 and r["endVisible"]
+
+    def test_the_cut_does_not_split_a_character_from_its_mark(self):
+        path = "~/" + "e\u0301" * 60                      # a decomposed é, as macOS file names can carry
+        r = _run(_show(path) + "RESULT = measure();", frame_width=360)
+        assert r["text"] == path and r["tail"] == "e\u0301" * 24 and r["endVisible"]
+
+    def test_the_end_stays_visible_when_even_the_tail_does_not_fit(self):
+        r = _run(_show(LONG) + "RESULT = measure();", frame_width=200)
+        assert r["endVisible"]
 
     def test_html_in_a_path_is_text(self):
         p = "/srv/<img src=x onerror=alert(1)>&amp;/" + "a" * 20
