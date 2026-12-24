@@ -649,6 +649,11 @@ def test_full_roadmap_plan_advance_still_goes_through_the_shared_transition(tmp_
     ({"type": "impl", "result": "approved"}, "The implementation of feat-x is approved"),
     ({"type": "impl", "result": "roadmap-complete"}, "The roadmap run is complete"),
     ({"type": "impl", "result": "closed-by-hand"}, "The impl review of feat-x is closed (closed-by-hand)"),
+    # Free-form state values are typed as keystrokes: a line break would submit half the notice.
+    ({"type": "impl", "result": "closed\r\nby \x1b[31mhand\x03\u2028now"},
+     "The impl review of feat-x is closed (closed by [31mhand now)"),
+    ({"type": "impl", "result": "approved", "phase": "feat\n-x\t"}, "The implementation of feat -x is approved"),
+    ({"type": "im\npl", "result": "x"}, "The im pl review of feat-x is closed (x)"),
 ])
 def test_a_finished_cycle_is_never_announced_as_a_turn(tmp_path, monkeypatch, mode, over, says):
     from tagteam import watcher as W
@@ -661,4 +666,4 @@ def test_a_finished_cycle_is_never_announced_as_a_turn(tmp_path, monkeypatch, mo
     p._handle_done({"status": "done", "phase": "feat-x", "round": 1, "turn": None, "seq": 5, **over})
     assert len(sent) == 1
     assert sent[0].startswith(says) and "No handoff turn is due" in sent[0]
-    assert "act on your turn" not in sent[0] and "\n" not in sent[0]
+    assert "act on your turn" not in sent[0] and sent[0].isprintable()

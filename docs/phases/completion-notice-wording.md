@@ -27,6 +27,10 @@ followed by `Sending completion notice to claude...` each time.
 | Roadmap run complete | complete, no handoff turn is due |
 | Any other result | which review closed, the result, no handoff turn is due |
 
+The phase, type and result are free-form state values (`tagteam state set --result` accepts any
+text) and the notice is typed as keystrokes, so line breaks and control characters in them become
+spaces: a line break would submit half the notice (reviewer, round 1).
+
 Not in scope: when the notice is sent and to whom (it still wakes the lead, so close-out can
 start); headless mode, which sends none; the `command` stored in the state file, which other
 surfaces read.
@@ -37,3 +41,4 @@ surfaces read.
 ## Success Criteria
 - No ending except an approved plan sends "act on your turn" (tests, iTerm2 and tmux).
 - The approved-plan notice is unchanged (existing tests).
+- A line break or control character in a state value never reaches the terminal (tests, both modes).

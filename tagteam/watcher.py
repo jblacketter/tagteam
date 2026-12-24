@@ -1619,12 +1619,19 @@ def pidfile_enabled(project_root: str | Path, explicit: bool | None = None) -> b
         return False
 
 
+def _one_line(value) -> str:
+    """A free-form state value made safe to type into a terminal: line breaks
+    and control characters become spaces, so it cannot submit the text early."""
+    text = "".join(c if c.isprintable() else " " for c in str(value))
+    return " ".join(text.split()) or "?"
+
+
 def _completion_message(state: dict, result: str) -> str:
     """What a terminal watcher types to the lead when a cycle is done. Only an
     approved plan leaves the lead something owed under the contract; every
     other ending says so (Phase 87: "act on your turn" was sent for all of
     them, and cost the lead a turn spent finding out that none was due)."""
-    phase = state.get("phase", "?")
+    phase = _one_line(state.get("phase", "?"))
     if result == "roadmap-complete":
         return ("The roadmap run is complete: all its phases are finished. No handoff turn is due. "
                 "Finish any close-out your project instructions call for.")
@@ -1636,7 +1643,7 @@ def _completion_message(state: dict, result: str) -> str:
         return (f"The implementation of {phase} is approved and its review cycle is closed. "
                 "No handoff turn is due. Finish any close-out your project instructions call for; "
                 "do not start another phase unless the arbiter asked for it.")
-    return (f"The {state.get('type', '?')} review of {phase} is closed ({result}). "
+    return (f"The {_one_line(state.get('type', '?'))} review of {phase} is closed ({_one_line(result)}). "
             "No handoff turn is due.")
 
 
