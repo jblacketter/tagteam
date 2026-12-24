@@ -3,8 +3,8 @@
 ## Status
 - [x] Planning: approved round 2 (2026-12-24)
 - [x] Implementation
-- [ ] Implementation Review
-- [ ] Complete
+- [x] Implementation Review: approved round 2 (2026-12-24)
+- [x] Complete (the arbiter's check in Brave is still to be done)
 
 ## Summary
 The arbiter leaves the cockpit for iTerm2 to "verify what happened", because the reviewer lane shows a

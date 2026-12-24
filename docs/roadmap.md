@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 92: The reviewer lane shows the review (reviewer-view)
-- **Status:** In progress (implementation review)
+- **Status:** ✅ Complete. Impl approved round 2 (2026-12-24); gate: 3,003 passed, 7 skipped at `bcb8465`. The arbiter's check in Brave beside iTerm2 is still to be done.
 - **Description:** Show the recorded decision, its author and time, the full text and the gate result in the reviewer lane, with turn logs folded. Reviews made in a terminal appear too, which they do not today. The server derives the record from the cycle files; the page presents it. Builds the direction approved in Phase 90. See `docs/phases/reviewer-view.md`.
 
 ### Phase 91: Enter sends in the lead composer (lead-composer-keys)
