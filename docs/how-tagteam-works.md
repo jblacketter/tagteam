@@ -389,7 +389,9 @@ tagteam serve --theme saloon --dir ~/projects/myproject     # legacy Saloon
 
 Either configured agent can lead or review. `tagteam state` shows current names,
 launch commands, project root and the canonical `tagteam contract` entry point.
-Terminal handoffs use plain-text requests, including approval completion notices;
+Terminal handoffs use plain-text requests, including approval completion notices
+(an approved plan asks the lead to implement it; any other ending says that no
+handoff turn is due);
 Claude plugin slash commands are not sent to Codex's command dispatcher.
 
 Complete a cycle before swapping roles, then stop/recreate the watcher and agent

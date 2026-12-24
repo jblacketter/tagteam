@@ -1228,13 +1228,7 @@ class _StateProcessor:
                 self.idle_since = time.time()
             return
 
-        done_msg = STANDARD_TURN_COMMAND
-        if state.get("type") == "plan" and result == "approved":
-            done_msg += (
-                f". The plan for {state.get('phase', '?')} is approved: "
-                "implement it now, then submit the implementation for review "
-                "using the contract's start impl workflow."
-            )
+        done_msg = _completion_message(state, result)
         if result == "roadmap-complete":
             _log("** Roadmap complete: all phases finished!", kind="done", **_state_ctx(state))
             notify_macos("Tagteam", "Roadmap complete!")
@@ -1623,6 +1617,27 @@ def pidfile_enabled(project_root: str | Path, explicit: bool | None = None) -> b
         return isinstance(theme, str) and theme.strip().lower() == "cockpit"
     except Exception:
         return False
+
+
+def _completion_message(state: dict, result: str) -> str:
+    """What a terminal watcher types to the lead when a cycle is done. Only an
+    approved plan leaves the lead something owed under the contract; every
+    other ending says so (Phase 87: "act on your turn" was sent for all of
+    them, and cost the lead a turn spent finding out that none was due)."""
+    phase = state.get("phase", "?")
+    if result == "roadmap-complete":
+        return ("The roadmap run is complete: all its phases are finished. No handoff turn is due. "
+                "Finish any close-out your project instructions call for.")
+    if state.get("type") == "plan" and result == "approved":
+        return (f"{STANDARD_TURN_COMMAND}. The plan for {phase} is approved: "
+                "implement it now, then submit the implementation for review "
+                "using the contract's start impl workflow.")
+    if state.get("type") == "impl" and result == "approved":
+        return (f"The implementation of {phase} is approved and its review cycle is closed. "
+                "No handoff turn is due. Finish any close-out your project instructions call for; "
+                "do not start another phase unless the arbiter asked for it.")
+    return (f"The {state.get('type', '?')} review of {phase} is closed ({result}). "
+            "No handoff turn is due.")
 
 
 def pidfile_path(project_root: str | Path) -> Path:
