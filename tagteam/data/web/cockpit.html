@@ -203,6 +203,13 @@
     </div>
 
     <div class="panel" id="panel-usage" role="tabpanel">
+      <!-- Phase 82: the agents' own session logs. A different count from the turns below; never added together. -->
+      <section class="sessions" id="sessions" aria-labelledby="sessions-h">
+        <div class="panel-head"><h3 class="usage-h" id="sessions-h">Sessions, from the agents' own logs</h3><span class="spacer"></span><span class="small" id="sessions-read"></span><button class="btn btn-small" id="btn-sessions-refresh" type="button">Refresh</button></div>
+        <div class="banner hidden" id="sessions-error" role="status"></div>
+        <div class="sess-cards" id="sessions-cards"><div class="hint">Reading the logs…</div></div>
+      </section>
+      <h3 class="usage-h">Turns the watcher or this page ran</h3>
       <div class="panel-head"><span>Tokens, cost, and the rate-limit signal</span><span class="spacer"></span><button class="btn btn-small" id="btn-usage-refresh">Refresh</button></div>
       <div class="rate-line" id="rate-line">—</div>
       <div class="chart-wrap">

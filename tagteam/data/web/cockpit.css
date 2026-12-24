@@ -254,6 +254,25 @@ code, pre, .cli, .tail { font-family: var(--mono); font-size: 12.5px; }
 .file .trunc { padding: 6px 10px; color: var(--warn); font-size: 12px; border-top: 1px solid var(--line); }
 
 /* Usage */
+.usage-h { margin: 0; font-size: 13px; font-weight: 600; color: var(--text); }
+/* Phase 82: the agents' sessions */
+.sessions { margin-bottom: 18px; }
+.sess-cards { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; align-items: start; }
+.sess-card { border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg-2); padding: 10px 12px; font-size: 13px; min-width: 0; overflow-wrap: anywhere; }
+.sess-card h4 { margin: 0; font-size: 13.5px; }
+.sess-head { color: var(--text-dim); font-size: 12.5px; margin-bottom: 6px; }
+.sess-row { display: grid; grid-template-columns: 86px minmax(0, 1fr); gap: 8px; padding: 3px 0; align-items: baseline; }
+.sess-k, .sess-why, .sess-names { color: var(--text-dim); font-size: 12px; }
+.sess-row.main .sess-v { font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.sess-row.main .sess-why { font-weight: 400; }
+.sess-bar { height: 8px; margin: 4px 0 2px; border-radius: 4px; background: var(--bg-3); border: 1px solid var(--line); overflow: hidden; }
+.sess-bar span { display: block; height: 100%; background: var(--accent); }
+.sess-partial { color: var(--warn); font-size: 12px; margin-bottom: 4px; }
+.sess-fold { border: 0; margin: 2px 0 0; }
+.sess-fold > summary { padding: 2px 0; font-size: 12px; }
+.sess-earlier { margin-top: 6px; border-top: 1px solid var(--line); border-radius: 0; padding-top: 4px; }
+.sess-old { padding-left: 10px; }
+@media (max-width: 760px) { .sess-cards { grid-template-columns: minmax(0, 1fr); } }
 .rate-line { padding: 8px 10px; border: 1px solid var(--line); border-radius: 6px; margin-bottom: 10px; font-size: 13px; }
 .rate-line .k { color: var(--text-dim); }
 .chart-wrap { margin-bottom: 10px; }

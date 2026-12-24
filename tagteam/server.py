@@ -623,6 +623,8 @@ class CockpitRouter:
             elif path == "/api/usage":
                 h._send_json(capi.usage_payload(self.project_dir, q.get("phase"),
                                                    q.get("type"), q.get("role")))
+            elif path == "/api/sessions":        # Phase 82 (file-only; takes no parameters)
+                h._send_json(capi.sessions_payload(self.project_dir))
             elif path.startswith("/api/scope-diff/"):
                 cycle_id = path[len("/api/scope-diff/"):]
                 parts = cycle_id.rsplit("_", 1)

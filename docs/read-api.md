@@ -64,7 +64,7 @@ field against real payloads.
   and `worktree` on hub rows.
 - Log paths and process ids.
 - Every other endpoint: `/api/activity`, `/api/tail`, `/api/lead*`,
-  `/api/rules`, `/api/usage`, `/api/scope-diff/*`, `/api/briefs*`,
+  `/api/rules`, `/api/usage`, `/api/sessions`, `/api/scope-diff/*`, `/api/briefs*`,
   `/api/interjections`, `/api/start`, and the legacy Saloon endpoints.
 
 ## Endpoints (api_version 1)
