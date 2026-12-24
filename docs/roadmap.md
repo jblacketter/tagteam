@@ -8,10 +8,13 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 91: Enter sends in the lead composer (lead-composer-keys)
+- **Status:** In progress (planning)
+- **Description:** Plain Enter sends the lead message and Shift+Enter adds a line, with one eligibility check for the keys and the button, one request per intentional send, and drafts kept on refusal or error. Front end only. See `docs/phases/lead-composer-keys.md`.
+
 ### Phase 90: Verifying a review beside iTerm2 (reviewer-view-direction)
-- **Status:** ✅ Complete (research only). Claude approved the plan in round 2 on 2026-12-24. No implementation cycle, even if the watcher prompts for one.
-- **Restart with Claude as lead and Codex as reviewer.** Confirm the roles in `tagteam.yaml` and check the gatekeeper and briefer settings before building. The temporary role swap removed both blocks. Keep the historical Phase 90 roles intact.
-- **Next work when requested.** Start a new plan for Enter to send and Shift+Enter for a newline in the lead composer. Then plan the reviewer view separately. The arbiter switches to iTerm2 to verify what happened. Show the decision, evidence, limits and recorded gate result together, with logs folded. Read [the approved direction](phases/reviewer-view-direction.md) and open the local prototype `.tagteam/examples/review-view.html`.
+- **Status:** ✅ Complete (research only). Claude approved the plan in round 2 on 2026-12-24. No implementation cycle.
+- **Next:** Phase 91 takes the keyboard change. Then plan the reviewer view separately, from [the approved direction](phases/reviewer-view-direction.md) and the local prototype `.tagteam/examples/review-view.html`. Claude leads and Codex reviews again; the gatekeeper and briefer settings are restored.
 - **Description:** Review the Phase 89 prototype, settle the open choices and record the arbiter's verification and Enter-to-send needs. See `docs/phases/reviewer-view-direction.md`.
 
 ### Phase 89: What the cockpit should be beside the terminal (cockpit-beside-terminal)
