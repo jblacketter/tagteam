@@ -4,7 +4,7 @@
 - [x] Planning
 - [x] Implementation
 - [x] Implementation Review: approved round 2 (2026-12-24); gate: 2,848 passed, 7 skipped at `00c9a8f`
-- [ ] Complete
+- [x] Complete: merged (PR #77), released in 3.14.20 (2026-12-24)
 
 ## Summary
 The cockpit's header shows only the project's folder name. The full path is a hover tooltip on

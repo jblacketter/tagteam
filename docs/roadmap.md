@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 88: The cockpit shows where the project is (cockpit-project-location)
-- **Status:** Impl approved round 2 (2026-12-24); gate: 2,848 passed, 7 skipped at `00c9a8f`. Not tried in Safari or Firefox. See `docs/phases/cockpit-project-location.md`.
+- **Status:** ✅ Complete. Impl approved round 2 (2026-12-24); gate: 2,848 passed, 7 skipped at `00c9a8f`. Merged (PR #77). Released in 3.14.20. Not tried in Safari or Firefox. See `docs/phases/cockpit-project-location.md`.
 - **Description:** The cockpit's header shows only the project's folder name; the full path is a hover tooltip on that name, so it is easy to miss, and two checkouts with the same folder name look alike. Show the path under the project name, with the home folder shortened to `~` and a long path cut in the middle so both ends stay readable. Clicking it copies the full path. Front end (`cockpit.html`, `cockpit.js`, `cockpit.css`) plus one display field in `/api/now`, because the browser does not know the home folder. Tested in real Chromium like the other cockpit slices, including a long path and a narrow window. The git branch is left out: the page does not receive it today. Source: arbiter request from the cockpit, 2026-12-24.
 
 ### Phase 87: The completion notice says what happened (completion-notice-wording)
@@ -33,7 +33,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 - **Description:** The iTerm2 watcher tab reads `cd (python)`: the shell retitles the tab to the first word of the launch line, which has started with `cd` since Phase 76. Name the tab "The Watcher" and have the watcher's launch line set that title itself, so it holds while the watcher runs. Terminal.app's watcher window gets the same title.
 
 ### Phase 82: Cockpit session panel (cockpit-session-panel)
-- **Status:** Plan approved round 1, impl approved round 1 (2026-12-24); gate: 2,878 passed, 7 skipped at `4888eaa`. Not clicked through in a live browser; the hub mount was checked by reading the code only. See `docs/phases/cockpit-session-panel.md`.
+- **Status:** ✅ Complete. Plan approved round 1, impl approved round 1 (2026-12-24); gate: 2,878 passed, 7 skipped at `4888eaa`. Merged (PR #78). Released in 3.14.20. The arbiter looked at the live panel before release; the hub mount was checked by reading the code only. See `docs/phases/cockpit-session-panel.md`.
 - **Description:** Show Phase 81's data in the cockpit: per agent, the current session's context size, tokens, models, limits, and the skills and subagents available, used and never used. One read endpoint over `agentlogs.summary()` (not part of the stable read API at first), one panel, tested in real Chromium like the other cockpit slices. No new data and no writes.
 - **Depends on:** Phase 81
 

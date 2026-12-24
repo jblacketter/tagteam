@@ -4,7 +4,7 @@
 - [x] Planning
 - [x] Implementation
 - [x] Implementation Review: approved round 1 (2026-12-24); gate: 2,878 passed, 7 skipped at `4888eaa`
-- [ ] Complete
+- [x] Complete: merged (PR #78), released in 3.14.20 (2026-12-24); the arbiter looked at the live panel before release
 
 ## Summary
 `tagteam context` (Phase 81) shows how full each agent's context is, what it has spent, and which

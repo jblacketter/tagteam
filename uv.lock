@@ -238,7 +238,7 @@ wheels = [
 
 [[package]]
 name = "tagteam"
-version = "3.14.19"
+version = "3.14.20"
 source = { editable = "." }
 dependencies = [
     { name = "pyyaml" },
