@@ -154,6 +154,7 @@
     var st = n.state || {};
     var phase = st.phase, type = st.type;
     CYCLE_ID = (phase && type) ? phase + '_' + type : null;
+    if (FEED_CYCLE !== CYCLE_ID) clearFeed(CYCLE_ID);
     setLaneCycle(CYCLE_ID);   // Phase 58: a new cycle clears chips and the reviewer lane
     var projName = (n.project_dir || '').split('/').filter(Boolean).slice(-1)[0] || 'project';
     $('now-project').textContent = projName; $('now-project').title = n.project_dir || '';
@@ -1077,7 +1078,16 @@
   function activeTab() { var t = document.querySelector('.tab.active'); return t ? t.dataset.tab : 'now'; }
 
   // ---------- Feed ----------
-  var FEED_SEQ = 0, FEED_CYCLE = null;   // Phase 92: only the newest request's answer counts; whose entries are listed
+  var FEED_SEQ = 0, FEED_CYCLE = null;   // Phase 92: only the newest request's answer counts; whose entries are listed (null: nothing yet)
+  // Phase 92: a new cycle starts with an empty list, whatever its requests do: under its name, and behind its
+  // cards' links, another cycle's entries must never stand
+  function clearFeed(cycle) {
+    FEED_CYCLE = cycle; lastRoundsKey = null;
+    $('feed-list').textContent = ''; $('feed-meta').textContent = '';
+    $('feed-title').textContent = feedTitle();
+    $('feed-empty').textContent = 'Reading the rounds…'; $('feed-empty').classList.remove('hidden');
+  }
+  function feedTitle() { var st = NOW.state || {}; return 'Rounds — ' + (CYCLE_ID ? st.phase + ', ' + typeWord(st.type) + ' — ' : '') + 'what each side said, newest first'; }
   function loadFeed() {
     if (!CYCLE_ID) { $('feed-list').innerHTML = ''; $('feed-empty').classList.remove('hidden'); $('feed-empty').textContent = 'No phase in progress.'; return Promise.resolve(); }
     var st = NOW.state;
@@ -1088,16 +1098,15 @@
     var record = getJSON('/api/rounds/' + encodeURIComponent(requested)).catch(function (e) { lost = e; return { ok: false }; }).then(function (r) {
       var rec = (r.ok && r.body && r.body.record) || null;
       if (current()) applyReview(requested, rec);
+      var read = rec && (r.body.rounds.length || !REVIEW.warn);
+      if (current() && !read) $('feed-empty').textContent = 'The rounds could not be read.';     // seen only while nothing is listed
       if (lost) throw lost;
-      return rec && (rec.complete || r.body.rounds.length) ? r : null;
+      return read ? r : null;
     });
     return Promise.all([record, getJSON('/api/briefs?phase=' + encodeURIComponent(st.phase) + '&type=' + encodeURIComponent(st.type))]).then(function (rs) {
       if (!current()) return;
-      if (!rs[0]) {                       // not read: keep this cycle's list, never show another cycle's
-        if (FEED_CYCLE !== requested) { FEED_CYCLE = lastRoundsKey = null; $('feed-list').textContent = ''; $('feed-empty').classList.remove('hidden'); $('feed-empty').textContent = 'The rounds could not be read.'; }
-        return;
-      }
-      if (FEED_CYCLE !== requested) { FEED_CYCLE = requested; $('feed-empty').textContent = 'No rounds yet for this phase.'; }
+      if (!rs[0]) return;                 // not read: this cycle's list stays as it was
+      $('feed-empty').textContent = 'No rounds yet for this phase.';
       var rounds = rs[0].body.rounds || [];
       var briefs = (rs[1].body && rs[1].body.briefs) || [];
       var items = [];
@@ -1126,7 +1135,7 @@
       items.sort(function (a, b) { return (b.ts || '').localeCompare(a.ts || '') || (b.round - a.round); });
       var key = items.map(function (i) { return i.id + '|' + i.action; }).join(';');
       $('feed-meta').textContent = rounds.length + ' round' + (rounds.length === 1 ? '' : 's') + ' · ' + items.length + ' entries';
-      $('feed-title').textContent = 'Rounds — ' + st.phase + ', ' + typeWord(st.type) + ' — what each side said, newest first';
+      $('feed-title').textContent = feedTitle();
       if (key === lastRoundsKey) return;
       lastRoundsKey = key;
       var list = $('feed-list'); list.innerHTML = '';
@@ -2264,7 +2273,8 @@
   // ---- the record: a whole answer replaces it, a partial one is merged into it ----
   function applyReview(requested, got) {      // got: the answer's `record`, or null when the request failed
     if (!requested || requested !== CYCLE_ID || requested !== REVIEW.cycle) return false;
-    var had = REVIEW.rec, whole = !!(got && got.complete && got.notes_ok !== false);
+    var had = REVIEW.rec, gone = !!(got && !got.reviews.length && had && had.reviews.length);   // rounds do not un-happen
+    var whole = !!(got && got.complete && got.notes_ok !== false && !gone);
     if (whole) { REVIEW.rec = got; REVIEW.goodAt = new Date(); REVIEW.warn = ''; }
     else {
       if (got) REVIEW.rec = had ? mergeRecord(had, got) : got;
@@ -2295,11 +2305,11 @@
                }),
                gate: !b.gate || (a.gate && String(a.gate.ts) > String(b.gate.ts)) ? a.gate : b.gate };
     });
-    return { complete: now.complete, problems: now.problems, notes_ok: now.notes_ok, roster: now.roster, cycle: now.cycle || old.cycle, reviews: rounds };
+    return { complete: now.complete, problems: now.problems, notes_ok: now.notes_ok, roster: now.roster, cycle: now.cycle && now.cycle.state ? now.cycle : old.cycle, reviews: rounds };
   }
   function staleText(got, had) {
     var since = REVIEW.goodAt ? clockText(REVIEW.goodAt) : '', parts = [];
-    if (!got || (!got.complete && !got.reviews.length)) {
+    if (!got || !got.reviews.length) {
       if (!had || !had.reviews.length) return 'The review record could not be read.';
       return 'Could not refresh. ' + (since ? 'This is the record as read at ' + since + '.' : 'What is shown may be incomplete.');
     }
