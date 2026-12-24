@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 84: Tests start with no remembered project root (test-root-isolation)
+- **Status:** In review (implementation). See `docs/phases/test-root-isolation.md`.
+- **Description:** The project-root resolver remembers its first answer for the life of the process, so a test could write into the project an earlier test resolved, and a focused run could fail where the full suite passes. Clear it before every test. Tests only; no product change.
+
 ### Phase 83: The watcher tab is titled "The Watcher" (watcher-tab-title)
 - **Status:** ✅ Complete. Impl approved round 1 (2026-12-14); gate: 2,808 passed, 7 skipped at `057f3cd`. Merged (PR #72). Released in 3.14.15. A full `session start --launch` was run live in iTerm2 on 2026-12-23 (stand-in agents): the tab read `The Watcher (python)`. Terminal.app and other shells are not exercised. See `docs/phases/watcher-tab-title.md`.
 - **Description:** The iTerm2 watcher tab reads `cd (python)`: the shell retitles the tab to the first word of the launch line, which has started with `cd` since Phase 76. Name the tab "The Watcher" and have the watcher's launch line set that title itself, so it holds while the watcher runs. Terminal.app's watcher window gets the same title.
