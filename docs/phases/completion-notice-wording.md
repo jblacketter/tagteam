@@ -3,7 +3,7 @@
 ## Status
 - [x] Planning (arbiter: "let's continue, your choice", 2026-12-23; no plan cycle, a small wording fix)
 - [x] Implementation
-- [ ] Implementation Review
+- [x] Implementation Review: approved round 2 (2026-12-23); gate: 2,825 passed, 7 skipped at `82422a0`
 - [ ] Complete
 
 ## Summary
