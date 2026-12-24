@@ -1433,6 +1433,196 @@
   $('btn-sessions-refresh').addEventListener('click', function () { loadSessions(); });
   // ---------- end Phase 82 ----------
 
+  // ---------- Phase 94: since you last looked (text nodes only) ----------
+  // `GET /api/since`: first where every cycle's record stands, then what lies past this browser's
+  // mark. The mark is a line number per rounds file, never a time, and only "Got it" moves it, only
+  // for what the page showed and only forward. `view` is what is shown, `fresh` the latest answer:
+  // they differ while Details is open, because a list does not change under its reader.
+  var SINCE = { busy: false, again: false, gen: 0, open: false, view: null, fresh: null, base: null, first: '', failed: '', built: null, texts: {} };
+  var SINCE_PHASES = 20;       // as in cockpit_api.SINCE_MAX_PHASES
+  function sinceKey() { return 'tagteam.cockpit.seen:' + (NOW && NOW.project_dir); }
+  function readMark() {        // {ok: mark} | {none: 'new' | 'lost' | 'off'}
+    var raw, m;
+    try { raw = window.localStorage.getItem(sinceKey()); } catch (e) { return { none: 'off' }; }
+    if (raw == null) return { none: 'new' };
+    try { m = JSON.parse(raw); } catch (e) { return { none: 'lost' }; }
+    var sound = m && typeof m.at === 'string' && !isNaN(new Date(m.at).getTime()) && m.cycles && typeof m.cycles === 'object' && !Array.isArray(m.cycles)
+      && Object.keys(m.cycles).every(function (id) {
+        var c = m.cycles[id];
+        return Array.isArray(c) && c.length === 2 && (c[0] === null || typeof c[0] === 'string') && Number.isInteger(c[1]) && c[1] >= 0;
+      });
+    return sound ? { ok: m } : { none: 'lost' };
+  }
+  function writeMark(cycles) {
+    var m = { at: new Date().toISOString(), cycles: cycles };
+    try { window.localStorage.setItem(sinceKey(), JSON.stringify(m)); } catch (e) { return null; }
+    return m;
+  }
+  function seenLine(mark, c) { var s = Object.prototype.hasOwnProperty.call(mark.cycles, c.id) ? mark.cycles[c.id] : null; return s && s[0] === c.born ? s[1] : 0; }
+  function phaseOf(id) { return id.replace(/_(plan|impl)$/, ''); }
+
+  function loadSince() {
+    if (!NOW || !NOW.project_dir) return;
+    if (SINCE.busy) { SINCE.again = true; return; }
+    SINCE.busy = true; SINCE.again = false;
+    var gen = SINCE.gen;       // a press on Got it, here or in another tab, makes this answer old
+    getJSON('/api/since').then(function (r) {
+      if (!r.ok) throw new Error('since ' + r.status);
+      if (gen !== SINCE.gen) return;
+      var held = readMark(), mark = held.ok;
+      if (!mark) {
+        var cycles = {};
+        r.body.cycles.forEach(function (c) { cycles[c.id] = [c.born, c.lines]; });
+        mark = held.none === 'off' ? null : writeMark(cycles);
+        SINCE.first = mark ? held.none : 'off';
+        SINCE.base = mark;
+        return { at: null, phases: [], total: 0, problems: r.body.problems };
+      }
+      SINCE.base = mark;
+      var order = [], ask = {};
+      r.body.cycles.forEach(function (c) {         // newest first
+        var line = seenLine(mark, c), phase = phaseOf(c.id);
+        if (c.last <= line && c.damaged <= line) return;
+        if (!ask[phase]) { ask[phase] = []; order.push(phase); }
+        ask[phase].push({ id: c.id, born: c.born, line: line });
+      });
+      var view = { at: mark.at, phases: [], total: order.length, problems: r.body.problems };
+      if (!order.length) return view;
+      var wanted = [];
+      order.slice(0, SINCE_PHASES).forEach(function (p) { wanted = wanted.concat(ask[p]); });
+      return askNews(wanted, 3).then(function (phases) { view.phases = phases; return view; });
+    }).then(function (view) {
+      if (!view || gen !== SINCE.gen) { SINCE.again = true; return; }
+      SINCE.failed = ''; SINCE.fresh = view;
+      if (view.phases.length) SINCE.first = '';
+      if (!SINCE.open) SINCE.view = view;
+    }).catch(function () {
+      if (gen !== SINCE.gen) SINCE.again = true; else SINCE.failed = 'refresh';
+    }).then(function () {
+      SINCE.busy = false;
+      renderSince();
+      if (SINCE.again) loadSince();
+    });
+  }
+  // A file can be started over between the index and this answer. Then a line number of the old file
+  // means nothing in the new one: drop the answer and ask for that cycle from its start.
+  function askNews(wanted, tries) {
+    return getJSON('/api/since?cycles=' + encodeURIComponent(wanted.map(function (w) { return w.id + ':' + w.line; }).join('/'))).then(function (r) {
+      if (!r.ok) throw new Error('since ' + r.status);
+      var asked = {}, replaced = false;
+      wanted.forEach(function (w) { asked[w.id] = w; });
+      r.body.phases.forEach(function (p) {
+        p.cycles.forEach(function (c) { var w = asked[c.id]; if (w.line && w.born !== c.born) { w.line = 0; replaced = true; } });
+      });
+      if (!replaced) return r.body.phases;
+      if (tries <= 1) throw new Error('since: the records keep changing');
+      return askNews(wanted, tries - 1);
+    });
+  }
+
+  function sinceItems(view) {  // the reviewer's entries of a view, by an id that is the same in every answer
+    var out = {};
+    ((view && view.phases) || []).forEach(function (p) { p.cycles.forEach(function (c) { c.events.forEach(function (e) { if (e.kind !== 'ruling') out[c.id + '|' + e.id] = true; }); }); });
+    return out;
+  }
+  function phaseLine(p) { return p.phase + ': ' + [p.text].concat(p.problems).filter(Boolean).join(' · '); }
+  function sinceText(v) {
+    var tail = [];
+    if (v && v.problems.length) tail.push(v.problems.length + (v.problems.length === 1 ? ' record' : ' records') + ' could not be read');
+    if (SINCE.failed) tail.push(SINCE.failed === 'save' ? 'this browser could not save that' : 'could not refresh');
+    var main;
+    if (!v) return SINCE.failed ? 'The review records could not be read. The next refresh tries again.' : 'Loading…';
+    if (v.phases.length) main = 'Since ' + sessTime(v.at) + ' · ' + phaseLine(v.phases[0]);
+    else if (SINCE.first === 'off') main = 'This browser does not keep what you have seen, so new reviews cannot be listed here.';
+    else if (SINCE.first) main = (SINCE.first === 'lost' ? 'Your place in the records was lost. ' : '') + 'Reviews from now on are listed here.';
+    else main = (v.problems.length ? 'Nothing new in the other records since ' : 'Nothing new since ') + sessTime(v.at);
+    return [main].concat(tail).join(' · ');
+  }
+  function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
+  function renderSince() {
+    var v = SINCE.view, news = !!(v && v.phases.length), more = news ? v.total - 1 : 0, line = sinceText(v);
+    setText($('since-line'), line); $('since-line').title = line;
+    $('since-line').classList.toggle('muted', !news);
+    setText($('since-more'), more ? '+ ' + more + ' more phase' + (more === 1 ? '' : 's') : '');
+    $('since-got').classList.toggle('away', !news);
+    $('since-details').classList.toggle('away', !news && !(v && v.problems.length) && !SINCE.open);
+    setText($('since-details'), SINCE.open ? 'Close' : 'Details');
+    $('since-details').setAttribute('aria-expanded', String(SINCE.open));
+    $('since-box').classList.toggle('hidden', !SINCE.open);
+    var shown = sinceItems(v), newer = SINCE.open ? Object.keys(sinceItems(SINCE.fresh)).filter(function (k) { return !shown[k]; }).length : 0;
+    setText($('since-newer'), newer ? newer + ' newer' : ''); $('since-newer').classList.toggle('hidden', !newer);
+    if (SINCE.open && SINCE.built !== v) buildSince(v);
+    if (!SINCE.open && SINCE.built) { SINCE.built = null; $('since-list').textContent = ''; }
+    // said once per change, without the clock, and not again when it is cleared
+    var said = news ? v.phases.map(phaseLine).join('. ') : '';
+    if (said) setText($('since-said'), said);
+  }
+  function buildSince(v) {
+    var list = $('since-list'); list.textContent = ''; SINCE.built = v;
+    if (!v) return;
+    v.phases.forEach(function (p) {
+      list.appendChild(el('h3', 'since-phase', p.phase));
+      p.problems.forEach(function (t) { list.appendChild(el('div', 'muted', t)); });
+      p.cycles.forEach(function (c) { c.events.forEach(function (e) { list.appendChild(sinceItem(c, e)); }); });
+    });
+    var left = v.total - v.phases.length;
+    if (left > 0) list.appendChild(el('div', 'since-left muted', left + ' more phase' + (left === 1 ? '' : 's') + ' not listed yet. Got it brings up the next ones.'));
+    if (v.problems.length) list.appendChild(el('div', 'since-bad muted', 'Could not be read: ' + v.problems.join(', ')));
+  }
+  function sinceItem(c, e) {
+    var box = el('div'), btn = el('button', 'since-item'), full = el('div', 'since-full hidden'), word = eventWord(e, c.id).word;
+    if (e.action && word === 'Review recorded') word = e.action;       // an action this page does not know keeps its name
+    btn.type = 'button'; btn.setAttribute('aria-expanded', 'false');
+    btn.appendChild(el('b', null, word));
+    var asked = e.answered_by === 'ruling' ? 'you ruled on it' : e.answered_by ? 'you answered' : e.state === 'open' ? 'waiting for you' : e.state === 'unknown' ? 'answer not found' : '';
+    btn.appendChild(document.createTextNode(' · ' + (c.type === 'plan' ? 'Plan' : 'Implementation') + ' · Round ' + e.round + ' · ' + eventMeta(e) + (asked ? ' · ' + asked : '')));
+    btn.appendChild(el('span', 'since-first', e.first));
+    btn.addEventListener('click', function () {
+      var open = full.classList.toggle('hidden') === false;
+      btn.setAttribute('aria-expanded', String(open));
+      if (open) fillSince(full, c.id, e.id);
+    });
+    box.appendChild(btn); box.appendChild(full);
+    return box;
+  }
+  function fillSince(full, cycle, id) {
+    var key = cycle + '|' + id;
+    if (SINCE.texts[key] != null) { setText(full, SINCE.texts[key]); return; }
+    if (full.dataset.busy) return;
+    full.dataset.busy = '1'; full.textContent = 'Loading…';
+    getJSON('/api/rounds/' + encodeURIComponent(cycle)).then(function (r) {
+      var found = null;
+      ((r.ok && r.body.record && r.body.record.reviews) || []).forEach(function (v) { v.events.forEach(function (e) { if (e.id === id) found = e.text; }); });
+      if (found == null) throw new Error('not in the record');
+      SINCE.texts[key] = found; full.textContent = found;
+    }).catch(function () {
+      full.textContent = 'The full text could not be read. ';
+      var again = el('button', 'link-btn', 'Try again'); again.type = 'button';
+      again.addEventListener('click', function () { fillSince(full, cycle, id); });
+      full.appendChild(again);
+    }).then(function () { delete full.dataset.busy; });
+  }
+  function setSince(open) {
+    SINCE.open = open;
+    if (!open && SINCE.fresh) SINCE.view = SINCE.fresh;
+    renderSince(); fitLanes();
+  }
+  $('since-details').addEventListener('click', function () { setSince(!SINCE.open); });
+  $('since-newer').addEventListener('click', function () { SINCE.view = SINCE.fresh; renderSince(); $('since-details').focus(); });
+  $('since-got').addEventListener('click', function () {
+    var v = SINCE.view; if (!v || !v.phases.length) return;
+    var held = readMark().ok || SINCE.base, cycles = {};     // read again: another tab may be further
+    Object.keys(held.cycles).forEach(function (id) { cycles[id] = held.cycles[id]; });
+    v.phases.forEach(function (p) { p.cycles.forEach(function (c) { cycles[c.id] = [c.born, Math.max(c.through, seenLine(held, c))]; }); });
+    var mark = writeMark(cycles);
+    if (!mark) { SINCE.failed = 'save'; renderSince(); return; }
+    SINCE.gen++; SINCE.base = mark; SINCE.view = SINCE.fresh = null; SINCE.failed = '';
+    setSince(false); $('since').focus();
+    loadSince();
+  });
+  window.addEventListener('storage', function (e) { if (e.key === null || e.key === sinceKey()) { SINCE.gen++; loadSince(); } });
+  // ---------- end Phase 94 ----------
+
   // ---------- Notes ----------
   function loadNotes() {
     var st = (NOW && NOW.state) || {};
@@ -1488,6 +1678,7 @@
         ps.push(loadJobs());                            // Phase 72: the Jobs strip (file-only, cheap)
         if (t === 'now' || notesLoaded) ps.push(loadNotes());
         if (t === 'usage' && usageLoaded) ps.push(loadUsage());
+        loadSince();                                    // Phase 94: not in `ps` either
         refreshSessions();                              // Phase 82: not in `ps`, so a slow log delays nothing else
         if (t === 'rules' && RULES.loaded) ps.push(loadRules());
         if (t === 'history' && $('history-diff').open && diffLoaded && reason !== 'tick') ps.push(loadDiff());
@@ -2350,8 +2541,8 @@
   }
 
   // ---- words ----
-  function eventWord(e) {
-    var plan = /_plan$/.test(REVIEW.cycle || '');
+  function eventWord(e, cycle) {
+    var plan = /_plan$/.test(cycle || REVIEW.cycle || '');
     if (e.kind === 'answer') return { word: 'Answered', cls: '' };
     if (e.kind === 'ruling') return e.action === 'APPROVE' ? { word: 'Ruling: approved', cls: 'ok' } : { word: 'Ruling: changes requested', cls: 'changes' };
     if (e.action === 'APPROVE') return { word: plan ? 'Plan approved' : 'Approved', cls: 'ok' };
