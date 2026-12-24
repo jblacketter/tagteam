@@ -4,7 +4,7 @@
 - [x] Planning (arbiter approved the approach, 2026-12-23: add pytest-xdist, switch the gate to 6 workers; no plan cycle)
 - [x] Implementation
 - [x] Implementation Review: approved round 1 (2026-12-23); gate: 2,810 passed, 7 skipped in 1m18s at `5b4898e`
-- [ ] Complete
+- [x] Complete: merged 2026-12-23 (PR #74), released in 3.14.17
 
 ## Summary
 Every submission waits for one full-suite run, about 6 min 20 s in one process. The time is spread

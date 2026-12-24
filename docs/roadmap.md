@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 85: The gate runs the suite in parallel (parallel-gate)
-- **Status:** Impl approved round 1 (2026-12-23); gate: 2,810 passed, 7 skipped in 1m18s at `5b4898e`. See `docs/phases/parallel-gate.md`.
+- **Status:** ✅ Complete. Impl approved round 1 (2026-12-23); gate: 2,810 passed, 7 skipped in 1m18s at `5b4898e`. Merged (PR #74). Released in 3.14.17. See `docs/phases/parallel-gate.md`.
 - **Description:** Every submission waits about 6 min 20 s for one full-suite run. Run this repo's gate with 6 `pytest-xdist` workers (about 75 to 80 s on the arbiter's Mac), as a development-only dependency group. CI stays in one process as an independent check. Fixes a bench test that inspected the machine's shared temp directory. No change to the gatekeeper or to other projects.
 
 ### Phase 84: Tests start with no remembered project root (test-root-isolation)
