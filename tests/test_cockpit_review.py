@@ -802,6 +802,17 @@ class TestAPreChecksLog:
         assert len(r["out"]) == 1 and r["out"][0].startswith("This pre-check left no log.") and says in r["out"][0]
         assert r["asked"] == (0 if "stem: null" in item else 1)
 
+    @pytest.mark.parametrize("cycle", ["feat", "an-older-phase"])
+    def test_a_run_with_no_stem_says_so_in_the_activity_list(self, strip, cycle):
+        """An older cycle's run has no chip: the list is the only way to it."""
+        r = strip(f"""ACTIVITY = [run('finished', {{ id: 'gate:1', stem: null, ref: null, phase: '{cycle}' }})]; await refresh(); $('all-activity').open = true; await wait(); RESULT.chip = !!chip();
+                     var b = [].filter.call(document.querySelectorAll('#activity .link-btn'), shown); RESULT.buttons = b.map(text); b[0].click(); await wait(); RESULT.out = out('#activity');
+                     RESULT.shown = shown(document.querySelector('#activity .act-lines')); b[0].click(); await wait(); RESULT.closed = out('#activity');
+                     RESULT.asked = tails().length; RESULT.streams = SOURCES.filter(function (s) {{ return /activity/.test(s.url); }}).length;""")
+        assert r["chip"] is (cycle == "feat") and r["buttons"] == ["log"] and r["shown"] is True
+        assert len(r["out"]) == 1 and r["out"][0].startswith("This pre-check left no log.") and r["closed"] == []
+        assert r["asked"] == r["streams"] == 0
+
     @pytest.mark.parametrize("bad", ["function () { return Promise.reject(new TypeError('no')); }", "function () { return Promise.resolve(reply({}, 500)); }",
                                      "log([], { error: 'Permission denied' })", "function () { return Promise.resolve(reply({})); }"])
     def test_a_failed_read_says_so_and_reopening_tries_again(self, strip, bad):

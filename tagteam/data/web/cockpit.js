@@ -2005,7 +2005,7 @@
     rec.cancelBtn.classList.toggle('hidden', !(it.status === 'running'));
     var isConv = it.kind === 'conversation' || (it.kind === 'launch' && it.ref && it.ref.conversation);
     rec.openBtn.textContent = rec.box.classList.contains('hidden') ? (isConv ? 'open chat' : 'log') : 'hide';
-    rec.openBtn.classList.toggle('hidden', !(it.ref || rec.lines.length));
+    rec.openBtn.classList.toggle('hidden', !(it.ref || it.kind === 'gate' || rec.lines.length));      // a pre-check without a log says so
     if (!isRunning(it) && rec.lines.length && !rec.box.classList.contains('hidden')) rec.openBtn.textContent = 'hide';
     if (rec.store === RLANE || rec.store === LLANE) applyLaneScope(rec);   // className was just reset
     if (it.kind === 'gate') showGateLog(rec);                // Phase 93: an open block follows the run's end
@@ -2868,9 +2868,10 @@
       return cid ? { id: cid } : { error: 'Could not start a chat: the server\'s answer was incomplete.', unsure: true };     // postJSON reads a cut-off body as {}
     }, function () { return { error: 'Could not start a chat: no answer from the server.', unsure: true }; });
   }
-  $('btn-lead-new').addEventListener('click', function () {
+  $('btn-lead-new').addEventListener('click', function (e) {
+    if (e.detail > 1) return;                         // the rest of a double click: a fast answer has already released the button (the keyboard gives 0)
     var btn = this, focused = document.activeElement === btn;
-    btn.disabled = true;                              // one chat per click, and a double click is one
+    btn.disabled = true;                              // one request at a time
     newChat().then(function (n) {
       btn.disabled = false;
       if (focused && document.activeElement === document.body) btn.focus();        // disabling dropped it
