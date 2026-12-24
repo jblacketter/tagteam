@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 89: What the cockpit should be beside the terminal (cockpit-beside-terminal)
+- **Status:** ✅ Complete (research only, no implementation). Document approved round 3 (2026-12-24); the arbiter has not picked a direction yet. See `docs/phases/cockpit-beside-terminal.md`.
+- **Description:** The arbiter still prefers iTerm2 tabs to the cockpit, and finds the reviewer lane's command output hard to read. Collect evidence, prior art and ideas from both agents, and recommend an order for later phases. Documentation only.
+
 ### Phase 88: The cockpit shows where the project is (cockpit-project-location)
 - **Status:** ✅ Complete. Impl approved round 2 (2026-12-24); gate: 2,848 passed, 7 skipped at `00c9a8f`. Merged (PR #77). Released in 3.14.20. Not tried in Safari or Firefox. See `docs/phases/cockpit-project-location.md`.
 - **Description:** The cockpit's header shows only the project's folder name; the full path is a hover tooltip on that name, so it is easy to miss, and two checkouts with the same folder name look alike. Show the path under the project name, with the home folder shortened to `~` and a long path cut in the middle so both ends stay readable. Clicking it copies the full path. Front end (`cockpit.html`, `cockpit.js`, `cockpit.css`) plus one display field in `/api/now`, because the browser does not know the home folder. Tested in real Chromium like the other cockpit slices, including a long path and a narrow window. The git branch is left out: the page does not receive it today. Source: arbiter request from the cockpit, 2026-12-24.
