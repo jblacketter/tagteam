@@ -84,6 +84,11 @@ def project(tmp_path, monkeypatch):
     _git(root, "init", "-q")
     _git(root, "add", "-A")
     _git(root, "commit", "-q", "-m", "init")
+    # Bench folders go in this test's own temp directory: in the machine's shared
+    # one, a folder another test process is using reads as a leftover.
+    temps = tmp_path / "temps"
+    temps.mkdir()
+    monkeypatch.setattr(b.tempfile, "tempdir", str(temps))
     monkeypatch.setattr(state_mod, "_cached_project_root", None, raising=False)
     monkeypatch.chdir(root)
     return root
@@ -302,8 +307,7 @@ class TestReplay:
         u = usage[res[0]["usage_row_id"]]
         assert u["kind"] == "bench" and u["phase"] is None and u["target_phase"] is None
         assert u["input_tokens"] == 100 and u["model"] == "fake-sonnet"
-        assert not list(Path(b.tempfile.gettempdir()).glob(b.TEMP_PREFIX + "*")) or all(
-            not b._owner_matches(d, str(project.resolve())) for d in Path(b.tempfile.gettempdir()).glob(b.TEMP_PREFIX + "*"))
+        assert not list(Path(b.tempfile.gettempdir()).glob(b.TEMP_PREFIX + "*"))
 
         # resume: both identities done; same commit under two provenances stays two results
         rc, out = _out(b.run_command, ["--round", f"feat-x:impl:1@{base}..{closeout}", "--round", "feat-x:impl:1",
