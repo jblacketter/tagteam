@@ -1479,7 +1479,7 @@
         return { at: null, phases: [], total: 0, problems: r.body.problems };
       }
       SINCE.base = mark;
-      var order = [], ask = {};
+      var order = [], ask = Object.create(null);     // a phase may be called "constructor"
       r.body.cycles.forEach(function (c) {         // newest first
         var line = seenLine(mark, c), phase = phaseOf(c.id);
         if (c.last <= line && c.damaged <= line) return;
@@ -1538,24 +1538,24 @@
     else main = (v.problems.length ? 'Nothing new in the other records since ' : 'Nothing new since ') + sessTime(v.at);
     return [main].concat(tail).join(' · ');
   }
-  function setText(node, text) { if (node.textContent !== text) node.textContent = text; }
+  function putText(node, text) { if (node.textContent !== text) node.textContent = text; }
   function renderSince() {
     var v = SINCE.view, news = !!(v && v.phases.length), more = news ? v.total - 1 : 0, line = sinceText(v);
-    setText($('since-line'), line); $('since-line').title = line;
+    putText($('since-line'), line); $('since-line').title = line;
     $('since-line').classList.toggle('muted', !news);
-    setText($('since-more'), more ? '+ ' + more + ' more phase' + (more === 1 ? '' : 's') : '');
+    putText($('since-more'), more ? '+ ' + more + ' more phase' + (more === 1 ? '' : 's') : '');
     $('since-got').classList.toggle('away', !news);
     $('since-details').classList.toggle('away', !news && !(v && v.problems.length) && !SINCE.open);
-    setText($('since-details'), SINCE.open ? 'Close' : 'Details');
+    putText($('since-details'), SINCE.open ? 'Close' : 'Details');
     $('since-details').setAttribute('aria-expanded', String(SINCE.open));
     $('since-box').classList.toggle('hidden', !SINCE.open);
     var shown = sinceItems(v), newer = SINCE.open ? Object.keys(sinceItems(SINCE.fresh)).filter(function (k) { return !shown[k]; }).length : 0;
-    setText($('since-newer'), newer ? newer + ' newer' : ''); $('since-newer').classList.toggle('hidden', !newer);
+    putText($('since-newer'), newer ? newer + ' newer' : ''); $('since-newer').classList.toggle('hidden', !newer);
     if (SINCE.open && SINCE.built !== v) buildSince(v);
     if (!SINCE.open && SINCE.built) { SINCE.built = null; $('since-list').textContent = ''; }
-    // said once per change, without the clock, and not again when it is cleared
-    var said = news ? v.phases.map(phaseLine).join('. ') : '';
-    if (said) setText($('since-said'), said);
+    // said once per change, without the clock; emptied when cleared (taking text away is not spoken),
+    // so that the same outcome recorded again is said again
+    putText($('since-said'), news ? v.phases.map(phaseLine).join('. ') : '');
   }
   function buildSince(v) {
     var list = $('since-list'); list.textContent = ''; SINCE.built = v;
@@ -1587,7 +1587,7 @@
   }
   function fillSince(full, cycle, id) {
     var key = cycle + '|' + id;
-    if (SINCE.texts[key] != null) { setText(full, SINCE.texts[key]); return; }
+    if (SINCE.texts[key] != null) { putText(full, SINCE.texts[key]); return; }
     if (full.dataset.busy) return;
     full.dataset.busy = '1'; full.textContent = 'Loading…';
     getJSON('/api/rounds/' + encodeURIComponent(cycle)).then(function (r) {

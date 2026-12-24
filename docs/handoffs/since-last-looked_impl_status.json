@@ -1,0 +1,25 @@
+{
+  "state": "in-progress",
+  "ready_for": "lead",
+  "round": 1,
+  "phase": "since-last-looked",
+  "type": "impl",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-24",
+  "baseline": {
+    "sha": "902e2c9eb248859ab4e9ea4197e4c556fe2ab84a",
+    "dirty_paths": [],
+    "captured_at": "2026-12-24T22:17:16.042252+00:00",
+    "source": "copied-from-plan"
+  },
+  "impl_boundary": {
+    "sha": "6b35df5f3ab7e487c96d90a9fa38acf71144ee5d",
+    "dirty": {
+      "docs/handoffs/since-last-looked_plan_rounds.jsonl": "c1aaf93c283c259f48b6fbe316c6516bf5b93668afc4f95db4b6f743e3f809ef",
+      "docs/handoffs/since-last-looked_plan_status.json": "07703f9add9637422014cd735ed0a42068365a0e4dc53ea66f293125bbdb2538"
+    },
+    "captured_at": "2026-12-24T22:19:51.416634+00:00",
+    "source": "copied-from-plan"
+  }
+}
