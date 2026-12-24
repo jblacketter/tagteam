@@ -433,13 +433,15 @@ class TestTheRow:
         after = page(STORY + f"put({mark});", "RESULT.line = line();")
         assert after["line"].startswith("Nothing new since ")
 
-    def test_news_does_not_move_the_lanes(self, page):
+    @pytest.mark.parametrize("width", [420, 960, 1440])
+    def test_news_does_not_move_the_lanes_or_the_open_list(self, page, width):
         r = page(STORY.replace("['A', 1]", "['A', 2]"), """function at() { var b = $('lanes').getBoundingClientRect(); return [b.top, b.height]; }
             RESULT.none = line(); RESULT.a = at(); FILES.c_plan = file('C', [SENT, RC], 30); await refresh(); RESULT.line = line(); RESULT.b = at();
-            $('since-details').click(); await wait(); var list = $('since-list').innerHTML; FILES.c_plan.rows.push(SENT, OK); await refresh();
-            RESULT.frozen = $('since-list').innerHTML === list; RESULT.newer = $('since-newer').textContent;""")
+            $('since-details').click(); await wait(); var list = $('since-list').innerHTML; function item() { return document.querySelector('.since-item').getBoundingClientRect().top; }
+            RESULT.open = at().concat(item()); FILES.c_plan.rows.push(SENT, OK); await refresh(); RESULT.open2 = at().concat(item());
+            RESULT.frozen = $('since-list').innerHTML === list; RESULT.newer = seen($('since-newer')) && $('since-newer').textContent;""", frame_width=width)
         assert r["none"].startswith("Nothing new") and r["line"].endswith("c: request_changes") and r["a"] == r["b"]
-        assert r["frozen"] is True and r["newer"] == "1 newer"
+        assert r["frozen"] is True and r["newer"] == "1 newer" and r["open"] == r["open2"]
 
     def test_got_it_marks_only_the_frozen_list(self, page):
         r = page(STORY, """$('since-details').click(); await wait(); FILES.a_impl.rows.push(SENT, RC); FILES.c_plan = file('C', [SENT, OK], 30); await refresh();
@@ -479,11 +481,12 @@ class TestTheRow:
         long = "a-phase-with-quite-a-long-name-" * 4
         r = page(f"FILES = {{ '{long}_impl': file('A', [SENT, RC, SENT, OK], 10), b_plan: file('B', [SENT, OK]) }}; put({{}});", """
             var row = document.querySelector('.since-row'), box = row.getBoundingClientRect(); RESULT.h = box.height;
-            RESULT.inside = [].every.call(row.children, function (c) { var b = c.getBoundingClientRect(); return b.left >= box.left && b.right <= box.right + 0.5 && b.top >= box.top && b.bottom <= box.bottom; });
-            RESULT.text = $('since-line').getBoundingClientRect().width; $('since-details').click(); await wait(); document.querySelector('.since-item').click(); await wait();
+            function inside() { box = row.getBoundingClientRect(); return [].every.call(row.children, function (c) { var b = c.getBoundingClientRect(); return !b.width || b.left >= box.left && b.right <= box.right + 0.5 && b.top >= box.top && b.bottom <= box.bottom; }); }
+            RESULT.inside = inside(); RESULT.text = $('since-line').getBoundingClientRect().width; $('since-details').click(); await wait(); document.querySelector('.since-item').click(); await wait();
+            for (var i = 0; i < 12; i++) FILES['n' + i + '_plan'] = file('N', [SENT, OK], 30); await refresh(); RESULT.newer = $('since-newer').textContent; RESULT.insideOpen = inside();
             RESULT.scroll = [document.documentElement.scrollWidth - document.documentElement.clientWidth, $('since-box').scrollWidth - $('since-box').clientWidth];
             $('since-details').click(); await got(); RESULT.h2 = row.getBoundingClientRect().height;""", frame_width=width)
-        assert r["inside"] is True and r["h"] == r["h2"] == (62 if width == 420 else 38) and r["text"] > 300
+        assert r["inside"] is r["insideOpen"] is True and r["newer"] == "12 newer" and r["h"] == r["h2"] == (62 if width == 420 else 38) and r["text"] > 300
         assert max(r["scroll"]) <= 0
 
     def test_said_once_and_politely(self, page):
@@ -493,7 +496,20 @@ class TestTheRow:
         assert r["same"] == 0 and r["changed"] == 1 and r["live"] == "polite" and r["rowLive"] is None
 
 
+    def test_the_same_outcome_recorded_again_is_said_again(self, page):
+        r = page(STORY, """await got(); RESULT.cleared = $('since-said').textContent; var said = [];
+            new MutationObserver(function () { said.push($('since-said').textContent); }).observe($('since-said'), { childList: true, characterData: true, subtree: true });
+            await refresh(); FILES.a_impl = file('NEW', [SENT, OK]); await refresh(); await refresh(); RESULT.said = said;""")
+        assert r["cleared"] == "" and r["said"] == ["a: approve"]
+
+
 class TestNothingIsLost:
+    def test_a_phase_named_like_something_every_object_has(self, page):
+        r = page(STORY + "FILES.constructor_plan = file('C', [SENT, OK], 30); FILES.__proto___plan = file('P', [SENT, RC], 40);", """RESULT.line = line(); RESULT.more = more();
+            $('since-details').click(); await wait(); RESULT.items = items(); await got(); RESULT.mark = mark().cycles; RESULT.after = line();""")
+        assert r["line"].endswith("__proto__: request_changes") and r["more"] == "+ 2 more phases" and len(r["items"]) == 3
+        assert r["mark"]["constructor_plan"] == ["C", 2] and r["mark"]["a_impl"] == ["A", 2] and r["after"].startswith("Nothing new since ")
+
     def test_more_than_twenty_phases(self, page):
         r = page("for (var i = 0; i < 26; i++) FILES['p' + i + '_plan'] = file('P' + i, [SENT, OK], i + 1); put({});", """RESULT.more = more();
             $('since-details').click(); await wait(); RESULT.n = items().length; RESULT.left = document.querySelector('.since-left').textContent;
@@ -615,4 +631,6 @@ def test_the_page_and_the_server_agree_on_the_limit_and_nothing_is_html():
     js = (WEB / "cockpit.js").read_text(encoding="utf-8")
     block = js[js.index("---------- Phase 94"):js.index("---------- end Phase 94")]
     assert f"SINCE_PHASES = {capi.SINCE_MAX_PHASES};" in block
+    names = re.findall(r"^  function (\w+)", js, re.M)
+    assert len(names) == len(set(names)), "two functions of one name: the later one replaces the earlier everywhere"
     assert "innerHTML" not in block and "insertAdjacentHTML" not in block

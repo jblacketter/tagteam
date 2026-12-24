@@ -151,6 +151,7 @@ into "Nothing new".
   a damaged line is reported even when no new review follows it. Ids are separated by `/`, which no file name has.
 - If a file was started over between the two requests, the page drops the answer and asks again from line 0.
 - Below 700 px the row has two lines, still at a fixed height. In one line only a few letters of text would fit.
+- The "2 newer" button is in the row beside Details, so it moves neither the open list nor the lanes.
 - A press that the browser cannot save keeps the news and says so.
 - The plan said "creates no file". SQLite's own list of readers (`-shm`) may be touched when it already exists.
 
