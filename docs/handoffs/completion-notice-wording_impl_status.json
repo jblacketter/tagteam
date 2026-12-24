@@ -1,0 +1,16 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 2,
+  "phase": "completion-notice-wording",
+  "type": "impl",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-24",
+  "baseline": {
+    "sha": "44184476a90226c62ae6e57e3922f461067bda7f",
+    "dirty_paths": [],
+    "captured_at": "2026-12-24T07:53:08.067852+00:00",
+    "source": "impl-init-fallback"
+  }
+}
