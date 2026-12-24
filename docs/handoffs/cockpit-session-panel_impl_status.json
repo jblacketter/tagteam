@@ -1,0 +1,30 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 1,
+  "phase": "cockpit-session-panel",
+  "type": "impl",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-24",
+  "baseline": {
+    "sha": "83e8b9dfa9d61a2b74197d986df124ad5524db09",
+    "dirty_paths": [
+      " M docs/roadmap.md",
+      "?? docs/phases/cockpit-session-panel.md"
+    ],
+    "captured_at": "2026-12-24T16:57:55.294159+00:00",
+    "source": "copied-from-plan"
+  },
+  "impl_boundary": {
+    "sha": "83e8b9dfa9d61a2b74197d986df124ad5524db09",
+    "dirty": {
+      "docs/roadmap.md": "63ca9702c22d03a12b9692cc93529714cfa3ad19b3f0bb810f6e825cabc90c87",
+      "docs/handoffs/cockpit-session-panel_plan_rounds.jsonl": "5984e669423d3904b0ca5491b6ba71d41ba651dbfd97ad116c3ffd0918302466",
+      "docs/handoffs/cockpit-session-panel_plan_status.json": "64d4d63e00352aa4279723c33fc491bcf00f8ee8e493672344fa2e88a33b4027",
+      "docs/phases/cockpit-session-panel.md": "778217cb93b565c9fedd5984f2e0b8cb232725d25736cbfa46bee47eb1e54651"
+    },
+    "captured_at": "2026-12-24T16:58:24.574594+00:00",
+    "source": "copied-from-plan"
+  }
+}
