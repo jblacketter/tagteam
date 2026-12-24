@@ -49,7 +49,8 @@ this page, not a promise to other dashboards, so `API_VERSION` and the digest do
 `<button id="now-path">` holding two spans, head and tail. The cut is done by CSS, so it follows the
 window width with no resize code: the head shrinks with `text-overflow: ellipsis` down to a minimum
 of 8 characters; the tail does not shrink. The script puts the last 24 characters in the tail, or
-the whole path when it has 36 characters or fewer. With enough room the two spans read as one
+the whole path when it has 36 characters or fewer. Both limits are widths in Latin characters,
+measured in the page: a CJK character or an emoji takes about the room of two (impl review, round 1). With enough room the two spans read as one
 unbroken path. The button looks like quiet monospace text, with a hover and a visible focus style.
 The name keeps its tooltip, and the path has one with the full path.
 
