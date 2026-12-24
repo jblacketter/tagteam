@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 86: The watcher pidfile is replaced atomically (atomic-watcher-pidfile)
+- **Status:** In review (implementation). See `docs/phases/atomic-watcher-pidfile.md`.
+- **Description:** `write_pidfile()` truncated `.tagteam/watcher.json` before writing it, while its readers take no lock. A write killed or failing half way left a file that does not parse and cost the previous record. Use Phase 80's atomic writer. Not seen failing; found by reading the code during Phase 80.
+
 ### Phase 85: The gate runs the suite in parallel (parallel-gate)
 - **Status:** ✅ Complete. Impl approved round 1 (2026-12-23); gate: 2,810 passed, 7 skipped in 1m18s at `5b4898e`. Merged (PR #74). Released in 3.14.17. See `docs/phases/parallel-gate.md`.
 - **Description:** Every submission waits about 6 min 20 s for one full-suite run. Run this repo's gate with 6 `pytest-xdist` workers (about 75 to 80 s on the arbiter's Mac), as a development-only dependency group. CI stays in one process as an independent check. Fixes a bench test that inspected the machine's shared temp directory. No change to the gatekeeper or to other projects.
@@ -647,8 +651,8 @@ the top. Each phase is engine + CLI first, cockpit surface second. tagteam stays
 ### Launchpad endpoint test flake (scheduled as Phase 80)
 - **Status:** Root cause found 2026-11-16: the turn slot marker is rewritten non-atomically, so a lock-free reader can see it empty. See Phase 80 (`docs/phases/atomic-turn-slot-marker.md`).
 
-### Watcher pidfile is written non-atomically (unscheduled)
-- **Status:** Noted 2026-11-16 during Phase 80. `write_pidfile()` uses `Path.write_text` like the turn slot marker did, so a reader of `.tagteam/watcher.json` can see it empty for an instant and conclude no watcher is running. Not observed failing. Phase 79 covers the interrupted-write cleanup only.
+### ~~Watcher pidfile is written non-atomically~~ → promoted to Phase 86 (2026-12-23)
+- See `docs/phases/atomic-watcher-pidfile.md`.
 
 ### Reviewer wake delivery (possible one-off, unscheduled)
 - **Status:** Observed once on 2026-08-30 (Codex not woken when the turn flipped to reviewer; the human had to nudge it). Arbiter ruling 2026-09-03: not reproduced, treat as a possible one-off, no fix scheduled. Evidence and suggested diagnostics in `docs/tagteam-issue-reviewer-wake-delivery-2026-08-30.md` — if it recurs, promote to a phase from that note.

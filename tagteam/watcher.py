@@ -1630,17 +1630,20 @@ def pidfile_path(project_root: str | Path) -> Path:
 
 
 def write_pidfile(project_root: str | Path, mode: str) -> Path | None:
-    """Record this process as the project's watcher. Best-effort."""
-    import json
+    """Record this process as the project's watcher. Best-effort. Published
+    atomically (Phase 86): readers take no lock, so they see the whole previous
+    record or the whole new one, and a write that fails or is interrupted
+    leaves the previous one in place."""
     import os
     from tagteam import procs
+    from tagteam.headless import _write_marker
     p = pidfile_path(project_root)
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         payload = {"pid": os.getpid(), "ident": procs.identity(os.getpid()), "mode": mode,
                    "started_at": datetime.now(timezone.utc).isoformat(),
                    "argv": list(sys.argv), "project_dir": str(Path(project_root).resolve())}
-        p.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        _write_marker(p, payload)
         return p
     except OSError:
         return None
@@ -1672,10 +1675,11 @@ def remove_pidfile(project_root: str | Path, pid: int | None = None) -> bool:
 
 def _discard_own_pidfile(project_root: str | Path) -> None:
     """Startup/exit cleanup for the watcher that holds the project's exclusive
-    lock (Phase 79). Removes our pidfile; and, because `write_pidfile` is not
-    atomic, also a pidfile that exists but does not parse: an interrupted
-    write of ours, which `remove_pidfile` cannot recognise. A readable record
-    naming another pid is left alone. Best-effort; call it nowhere else."""
+    lock (Phase 79). Removes our pidfile; and also a pidfile that exists but
+    does not parse, which `remove_pidfile` cannot recognise: `write_pidfile`
+    can no longer leave one (Phase 86), but a watcher killed while running an
+    earlier version could. A readable record naming another pid is left alone.
+    Best-effort; call it nowhere else."""
     if remove_pidfile(project_root):
         return
     p = pidfile_path(project_root)

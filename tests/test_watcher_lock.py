@@ -667,3 +667,62 @@ class TestStopDuringStartup:
         monkeypatch.chdir(project)
         assert W.watch_command(["--mode", "notify"]) == 0
         assert "Traceback" not in capsys.readouterr().err
+
+
+class TestPidfileIsReplacedAtomically:
+    """Phase 86: readers of `.tagteam/watcher.json` take no lock, so they must
+    see the whole previous record or the whole new one, and a write that fails
+    must not cost the previous record."""
+
+    OLD = {"pid": 999999, "ident": "old", "mode": "tmux"}
+
+    def _old(self, tmp_path):
+        p = W.pidfile_path(tmp_path)
+        p.parent.mkdir(parents=True)
+        p.write_text(json.dumps(self.OLD), encoding="utf-8")
+        return p
+
+    @staticmethod
+    def _files(p):
+        return sorted(x.name for x in p.parent.iterdir())
+
+    def test_previous_record_is_whole_until_the_new_one_is_in_place(self, tmp_path, monkeypatch):
+        p = self._old(tmp_path)
+        seen = []
+        real = os.replace
+
+        def spy(src, dst, *a, **k):
+            seen.append((Path(dst), W.read_pidfile(tmp_path), json.loads(Path(src).read_text(encoding="utf-8"))["pid"]))
+            return real(src, dst, *a, **k)
+        monkeypatch.setattr(os, "replace", spy)
+        assert W.write_pidfile(tmp_path, "headless") == p
+        assert seen == [(p, self.OLD, os.getpid())]
+        new = W.read_pidfile(tmp_path)
+        assert new["pid"] == os.getpid() and new["mode"] == "headless"
+        assert self._files(p) == [W.WATCHER_PIDFILE]
+
+    def test_a_failed_write_keeps_the_previous_record(self, tmp_path, monkeypatch):
+        p = self._old(tmp_path)
+        real = Path.write_text
+
+        def half(self, data, *a, **k):
+            real(self, data[:10], *a, **k)
+            raise OSError("disk full")
+        monkeypatch.setattr(Path, "write_text", half)
+        assert W.write_pidfile(tmp_path, "headless") is None
+        assert W.read_pidfile(tmp_path) == self.OLD
+        assert self._files(p) == [W.WATCHER_PIDFILE]
+
+    def test_a_stop_during_the_write_keeps_the_previous_record(self, tmp_path, monkeypatch):
+        """SIGTERM is a KeyboardInterrupt in the watcher (Phase 79)."""
+        p = self._old(tmp_path)
+        real = Path.write_text
+
+        def stopped(self, data, *a, **k):
+            real(self, data[:10], *a, **k)
+            raise KeyboardInterrupt
+        monkeypatch.setattr(Path, "write_text", stopped)
+        with pytest.raises(KeyboardInterrupt):
+            W.write_pidfile(tmp_path, "headless")
+        assert W.read_pidfile(tmp_path) == self.OLD
+        assert self._files(p) == [W.WATCHER_PIDFILE]

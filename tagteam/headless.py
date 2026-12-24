@@ -1208,8 +1208,9 @@ def _write_marker(path: Path, marker: dict) -> None:
     """Write the whole marker beside `path`, then move it into place: a reader
     sees the complete previous marker or the complete new one. On any failure
     the previous marker is untouched and the temporary file is removed.
-    Callers hold the writer lock; the unique name only keeps a leftover from a
-    killed process from being reused."""
+    Callers are serialized (the turn slot by the writer lock, the watcher's
+    pidfile by the one-watcher lock); the unique name only keeps a leftover
+    from a killed process from being reused."""
     import secrets
     tmp = path.with_name(f".{path.name}.{os.getpid()}.{secrets.token_hex(4)}.tmp")
     try:
