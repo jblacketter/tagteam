@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 96: A failed Start can be tried again (cockpit-start-retry)
-- **Status:** In progress
+- **Status:** ✅ Complete. Impl approved round 2 (2026-12-26); gate: 3,146 passed, 7 skipped at `21a5aee`. Not released yet.
 - **Description:** The Roadmap tab offers Try again on every phase whose start failed, unless the lead already got the command, and the idle line gets its missing space. Arbiter request, 2026-12-26; both were found in Phase 95. See `docs/phases/cockpit-start-retry.md`.
 
 ### Phase 95: README and docs refresh (readme-refresh)

@@ -1,0 +1,16 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 2,
+  "phase": "cockpit-start-retry",
+  "type": "impl",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-27",
+  "baseline": {
+    "sha": "6217a17ef7cb718676f0a42ce9966c88d750d3f7",
+    "dirty_paths": [],
+    "captured_at": "2026-12-27T06:31:54.170228+00:00",
+    "source": "impl-init-fallback"
+  }
+}
