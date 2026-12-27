@@ -18,6 +18,7 @@ gatekeeper:
   on_submit: true
   tests:
     # Needs pytest-xdist in .venv (the `dev` dependency group). CI runs the
-    # same suite in one process, as the check on this parallel run.
+    # same suite in one process on main, as the check on the parallel runs
+    # (this one and a pull request's).
     command: ".venv/bin/python -m pytest -q -p no:cacheprovider -n 6 --dist worksteal"
     timeout_minutes: 15

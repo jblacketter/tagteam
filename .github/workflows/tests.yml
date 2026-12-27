@@ -12,9 +12,15 @@ on:
         default: false
 
 jobs:
+  # A pull request runs the suite in parallel, for a quick answer. A push to
+  # main and a manual run use one process: the independent check on every
+  # parallel run (Phase 85), which would show a failure that only appears when
+  # the tests share a process. Wait for main's run before tagging a release.
   pytest:
     name: pytest (ubuntu-latest)
     runs-on: ubuntu-latest
+    env:
+      XDIST: ${{ github.event_name == 'pull_request' && '-n auto --dist worksteal' || '' }}
     steps:
       - uses: actions/checkout@v4
         with:
@@ -28,13 +34,13 @@ jobs:
       - name: Install
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -e '.[event]' pytest
+          python -m pip install -e '.[event]' pytest pytest-xdist
 
       - name: Run tests
-        run: python -m pytest -q
+        run: python -m pytest -q $XDIST
 
   # Windows is deliberately NOT part of the per-PR / per-push gate: it takes
-  # ~7-9 min vs ~2 min for Ubuntu and Windows is not a current priority
+  # ~7-9 min and Windows is not a current priority
   # (docs/roadmap.md, Backlog "CI: take the Windows job out of the per-PR
   # gate"). The Windows code paths (procs, headless, watcher pidfile,
   # port-lease fallback) are still supported — run this job on demand via
