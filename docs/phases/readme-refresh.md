@@ -1,8 +1,8 @@
 # Phase 95: README and docs refresh
 
 ## Status
-- [ ] Planning
-- [ ] Implementation
+- [x] Planning: approved round 1 (2026-12-26)
+- [x] Implementation: the arbiter accepted the banner on 2026-12-26
 - [ ] Implementation Review
 - [ ] Complete
 
@@ -140,3 +140,22 @@ command documented, the loop first. Added:
 PyPI shows the same README, where relative image paths do not resolve, so the banner is probably already broken
 there. Making image links absolute would fix PyPI but show `main`'s images in branch previews. The plan leaves
 the paths relative. Say if you would rather have it changed here.
+
+**Answer (plan review, round 1):** keep relative paths, and track PyPI rendering separately at packaging time,
+guide links included. Not done in this phase.
+
+## Where the README's text went
+
+| Removed from the README | Now |
+|---|---|
+| Plugin paragraph (one contract, SessionStart hook, vendored copy) | guide, *Setup, plugin and upgrades* |
+| Helper kit | one line in the README; the detail was already in the guide's *Arbiter controls* |
+| Safe migration, retired files | guide, *Setup, plugin and upgrades*, linking to `docs/workflows.md`, which has the full rules. Corrected: `tagteam bench` prefers a project's own checklist |
+| Backend list | the table in *Get started*; Terminal.app detail was already in the guide's *Modes* |
+| Headless failure, pause marker, per-role options | shortened; already in the guide's *Headless mode* |
+| Arbiter control command list | the README's *All commands*; already in the guide |
+| `usage`, `context`, `report`, `bench` | guide, new *Measuring* section |
+| Gate, panel and roadmap paragraphs | shortened; already in the guide's own sections |
+| Turn bar, drawer, lanes, since-line, Roadmap tab, chat bullets | guide, *The Cockpit*, rewritten from the 3.14.22 page |
+| "Two lanes (3.8)", "reads top to bottom", Start card | dropped as obsolete |
+| Lead and usage screenshots, hub screenshot | guide |
