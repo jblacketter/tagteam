@@ -324,3 +324,71 @@ def test_readme_opens_with_the_loop_and_names_the_roles_first():
         assert f"**{role}**" in head, f"{role} must be introduced before Quick Start"
     assert "**plan**" in head and "**impl**" in head
     assert head.count("```mermaid") == 1
+
+
+# ------------------------------------------- Phase 95: banner, Get started ----
+
+ASSETS = REPO / "docs" / "assets"
+
+
+@pytest.mark.parametrize("name,viewbox", [("banner.svg", "0 0 1280 400"), ("social-card.svg", "0 0 1280 640")])
+def test_banner_and_social_card_are_self_contained(name, viewbox):
+    raw = (ASSETS / name).read_text(encoding="utf-8")
+    assert len(raw.encode("utf-8")) <= 20 * 1024
+    for bad in _FORBIDDEN_SVG:
+        assert bad not in raw, f"{name} contains {bad!r}"
+    assert not _EXTERNAL_URL_RE.search(raw)
+    assert len(re.findall(r"https?://", raw)) == 1, f"{name}: only the svg xmlns URL is allowed"
+    root = ET.fromstring(raw)
+    assert root.get("viewBox") == viewbox and root.get("role") == "img"
+    assert (root.get("aria-label") or "").strip()
+
+
+def test_banner_moves_only_when_reduced_motion_is_not_asked_for():
+    """Every `animation:` sits inside the no-preference media query, so the
+    still scene is what a reduced-motion reader (or a renderer without CSS
+    animation) gets, and nothing is hidden outside the keyframes."""
+    raw = (ASSETS / "banner.svg").read_text(encoding="utf-8")
+    css = raw[raw.index("<style>"):raw.index("</style>")]
+    before, gated = css.split("@media (prefers-reduced-motion:no-preference){")
+    assert "animation:" not in before and "animation:" in gated
+    assert "opacity:0" not in re.sub(r"@keyframes \w+\{(?:[^{}]*\{[^{}]*\})*\}", "", css)
+    social = (ASSETS / "social-card.svg").read_text(encoding="utf-8")
+    assert "animation" not in social
+
+
+def _section(text: str, heading: str) -> str:
+    start = text.index(f"\n## {heading}")
+    end = text.find("\n## ", start + 4)
+    return text[start:end if end != -1 else None]
+
+
+def test_get_started_comes_right_after_the_loop_and_is_complete():
+    text = README.read_text(encoding="utf-8")
+    heads = re.findall(r"^## (.*)$", _text_without_fences(text), re.M)
+    assert heads[:2] == ["The loop", "Get started"]
+    assert "(#get-started)" in text[:text.index("## The loop")]
+    s = _section(text, "Get started")
+    py = re.search(r'requires-python = ">=([\d.]+)"', (REPO / "pyproject.toml").read_text(encoding="utf-8")).group(1)
+    assert f"Python {py}" in s and "`claude`" in s and "`codex`" in s and "signed in" in s
+    for needed in ("pip install tagteam", "tagteam quickstart", "docs/roadmap.md", "/tagteam:handoff start csv-export",
+                   "tagteam state", "tagteam watch status", "--backend manual"):
+        assert needed in s, needed
+
+
+def test_get_started_quotes_the_real_priming_message_and_a_heading_that_parses():
+    from tagteam.roadmap import _slugify
+    from tagteam.session import PRIME_MESSAGE
+    s = _section(README.read_text(encoding="utf-8"), "Get started")
+    assert PRIME_MESSAGE in s
+    title = re.search(r"### Phase 1: ([^\[\n]+)\n", s).group(1)
+    assert f"/tagteam:handoff start {_slugify(title)}" in s
+
+
+def test_the_cockpit_and_the_hub_are_called_experimental_wherever_they_are_introduced():
+    readme = _section(README.read_text(encoding="utf-8"), "Cockpit and hub (experimental)")
+    htw = HTW.read_text(encoding="utf-8")
+    for s in (readme, _section(htw, "The Cockpit"), _section(htw, "The Hub")):
+        assert "> [!WARNING]" in s
+        warning = s[s.index("> [!WARNING]"):][:700]
+        assert re.search("experimental and in progress", warning, re.I) and "read-api.md" in warning

@@ -1606,7 +1606,7 @@ def serve_command(args: list[str]) -> int:
         print("  --port PORT      Port to listen on (default: 8080)")
         print("  --dir DIR        Project directory (default: current directory)")
         print("  --theme THEME    cockpit (default since 3.1: loopback bind, per-run POST token,")
-        print("                   live feed, Start card, Lead panel, controls; Saloon at /?theme=saloon)")
+        print("                   live feed, Roadmap tab, Lead panel, controls; Saloon at /?theme=saloon)")
         print("                   or saloon (the legacy dashboard, binds all interfaces, no token).")
         print("                   `serve: {theme: …}` in tagteam.yaml is the same gate.")
         print("  --host HOST      Bind address (default: all interfaces in saloon mode,")

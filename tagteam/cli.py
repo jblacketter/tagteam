@@ -50,11 +50,12 @@ How the handoff works:
 
   Lead (one AI agent) plans each phase and implements the approved plan.
   Reviewer (a second AI agent) reviews both the plan and the implementation.
-  Arbiter (you, the human) breaks ties and approves phases.
+  Arbiter (you, the human) rules when the two cannot settle something.
 
 Work progresses phase-by-phase. Each phase is listed in docs/roadmap.md and
-goes through two review cycles: plan, then implementation. If the two agents
-can't make progress in 10 rounds, control escalates to the human arbiter.
+goes through two cycles: plan, then implementation. The reviewer's approval
+ends a cycle. After 10 consecutive stale rounds (the lead re-submitting
+unchanged content), control escalates to the human arbiter.
 
 State is tracked in handoff-state.json (current turn) and
 docs/handoffs/<phase>_<type>_rounds.jsonl plus <phase>_<type>_status.json
@@ -417,8 +418,8 @@ Commands:
   state         View or update the orchestration state file
   roadmap       Roadmap phases, DAG queue, check | graph | ready | resume, worktree | worktrees (3.4)
   cycle         Manage cycle documents (init, add, status, rounds [--tail N], render)
-  serve         Start the web dashboard server (--theme cockpit for the arbiter cockpit;
-                default is the Saloon; --host, --max-sse; `serve.theme` in tagteam.yaml)
+  serve         Start the web dashboard server: the cockpit (experimental) by default,
+                or the older Saloon with --theme saloon (--port, --host, --max-sse; `serve.theme` in tagteam.yaml)
   lead          Talk to the lead agent from the terminal: `tagteam lead "message"`
                 (same engine as the cockpit's Lead panel; --new / --conversation ID / --list)
   hub           One surface over every registered project (Needs you / Waiting / Quiet,

@@ -69,7 +69,7 @@
     if (r.intent && r.intent.command) {
       var st = el('a', 'btn btn-small btn-start', 'Start ' + (r.intent.type === 'impl' ? 'implementation' : 'plan') + ' \u2192');
       st.href = '/p/' + encodeURIComponent(r.id) + '/#start';
-      st.title = r.intent.command + ' — opens this project\u2019s cockpit Start card';
+      st.title = r.intent.command + ' — opens this project\u2019s cockpit Roadmap tab';
       d.appendChild(st);
     }
     var open = el('a', 'btn btn-small' + (kind === 'needs' ? ' btn-primary' : ''), 'Open');

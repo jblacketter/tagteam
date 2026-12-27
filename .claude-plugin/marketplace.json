@@ -10,7 +10,7 @@
     {
       "name": "tagteam",
       "source": "./plugin",
-      "description": "The /handoff contract and SessionStart cycle banner. Pair with the tagteam CLI."
+      "description": "The /tagteam:handoff contract and SessionStart cycle banner. Pair with the tagteam CLI."
     }
   ]
 }

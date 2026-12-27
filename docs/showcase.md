@@ -27,15 +27,15 @@ fires only after **10 consecutive stale rounds** (the Lead re-submitting
 unchanged content), so a cycle that keeps making progress can run as long
 as it needs.
 
-You choose how much runs by itself — paste `/handoff` between two terminals
+You choose how much runs by itself — tell each agent when it is its turn
 yourself, let `tagteam watch` drive the terminals, or go **headless**, where
 each turn is a fresh `claude -p` / `codex exec` process with a bounded
-context and its token usage recorded. A browser **cockpit** (one project)
-and a **hub** (every project you have set up) show what needs you, start
+context and its token usage recorded. An experimental browser **cockpit**
+(one project) and **hub** (every project you have set up) show what needs you, start
 the next step, let you talk to the lead, and let you rule, pause or
 interject with the same CLI commands.
 
-<p align="center"><img src="media/tagteam-modes.svg" alt="A ladder rising left to right: Manual (you paste /handoff between two agents), Watched (tagteam watch drives your terminals), Headless (each turn is a fresh claude -p / codex exec), + Cockpit & Hub (talk to the lead, launch, watch and steer)" width="100%"></p>
+<p align="center"><img src="media/tagteam-modes.svg" alt="A ladder rising left to right: Manual (you paste /tagteam:handoff between two agents), Watched (tagteam watch drives your terminals), Headless (each turn is a fresh claude -p / codex exec), + Cockpit & Hub (talk to the lead, launch, watch and steer)" width="100%"></p>
 
 ## What one phase looks like
 
@@ -133,7 +133,7 @@ Round-over-round input tokens per cycle (one provider per series; descriptive on
 <sub>Method: cycles = one (phase, type) with a status file under `docs/handoffs/` or `.tagteam/legacy/` (`docs/handoffs/` wins); as-of is an inclusive UTC day (entries at or after the next 00:00Z dropped, cycles with no earlier entry excluded); outcome from the last surviving entry; a round is one lead submission; rounds to approval = the approving entry's round; amendments and arbiter rulings are their own rows; pushback = request-changes ÷ submissions; a stale streak counts consecutive unchanged re-submissions (the first submission is the baseline and is not stale) and auto-escalation fires at 10. Headless: only `ok` turns enter duration/token statistics, other outcomes are listed, the highest attempt per (cycle, round, role) is used and earlier ok attempts count as retries, null token fields are excluded and shown as unknown; token accounting differs by provider (Codex reports cache reads inside input tokens, Claude reports them separately), so series never mix providers and no cross-provider comparison is implied; cost only where the provider priced the turn.</sub>
 <!-- showcase-numbers:end -->
 
-Reading it: over the repository's own history, every cycle so far was
+Reading it: up to that date, every cycle in this repository was
 approved by the reviewer without an escalation, and the arbiter's
 auto-escalation limit was never approached (longest stale streak: 0). Plan
 cycles take longer than implementation cycles (median 3 vs 2 rounds), and
@@ -143,12 +143,12 @@ engine landed, the reviewer's input tokens per round tend to fall as a
 cycle converges (each series is one provider; the numbers are descriptive
 and are not a cross-provider comparison).
 
-## Where it is going
+## Where it is now
 
-The 3.0 arc (`tagteam-3.0-proposal.md`) is complete with this release:
-headless orchestration, arbiter controls, the escalation briefer, the
-cockpit, the hub, and this visual story. Candidate later phases —
-deterministic gatekeeper pre-checks, reviewer panels, roadmap-as-DAG, a
-thin MCP server — are listed in the [roadmap](roadmap.md) and deliberately
-unscheduled. Start with the [README](../README.md); the long version is
-[How tagteam works](how-tagteam-works.md).
+The 3.0 arc ([proposal](tagteam-3.0-proposal.md)) is complete: headless
+turns, arbiter controls, the escalation briefer, the cockpit and the hub.
+Gatekeeper pre-checks, reviewer panels and roadmap dependencies, which were
+candidates when the numbers above were taken, have shipped since. The cockpit
+and the hub are still experimental and in progress. What comes next is in the
+[roadmap](roadmap.md). Start with the [README](../README.md); the long version
+is [How tagteam works](how-tagteam-works.md).
