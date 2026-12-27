@@ -54,6 +54,11 @@ jobs:
       - name: Install build
         run: python -m pip install --upgrade build
 
+      # PyPI shows the README without the repository around it. Changes this
+      # checkout only; the committed README keeps its relative paths.
+      - name: Point the README's images and links at this tag
+        run: python scripts/pypi_readme.py "${GITHUB_REF_NAME}"
+
       - name: Build sdist and wheel
         run: python -m build
 
