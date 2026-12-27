@@ -12,8 +12,8 @@ This repo is **also** a tagteam-managed project (it has its own `tagteam.yaml`, 
 
 ```bash
 # Tests
-pytest                            # full suite, one process (what CI runs)
-pytest -n 6 --dist worksteal      # full suite in parallel (what the gate runs)
+pytest                            # full suite, one process (what CI runs on main)
+pytest -n 6 --dist worksteal      # full suite in parallel (what the gate and a pull request's CI run)
 pytest tests/test_cycle.py        # single file
 pytest tests/test_cycle.py::test_x # single test
 ./scripts/project-helper.sh test  # convenience wrapper
@@ -31,7 +31,7 @@ There is no configured linter or formatter in `pyproject.toml`; `.ruff_cache/` e
 
 ## Release flow
 
-`pyproject.toml` is the version source of truth. The `Publish to PyPI` workflow (`.github/workflows/publish.yml`) triggers on `v*` tag pushes and **fails the build if the tag doesn't match `pyproject.toml`**. So a release is: bump version in `pyproject.toml` → commit → `git tag vX.Y.Z` → `git push --tags`. Do not push a tag without bumping first.
+`pyproject.toml` is the version source of truth. The `Publish to PyPI` workflow (`.github/workflows/publish.yml`) triggers on `v*` tag pushes and **fails the build if the tag doesn't match `pyproject.toml`**. So a release is: bump version in `pyproject.toml` → commit → `git tag vX.Y.Z` → `git push --tags`. Do not push a tag without bumping first, nor before the Tests run on main has passed: it is the only one-process run.
 
 Since Phase 64 `tagteam.__version__` reads the `pyproject.toml` beside the package when it declares `name = "tagteam"` (a source tree / editable install) and falls back to `importlib.metadata` otherwise (every wheel install). An editable install's dist-info is frozen at install time, so `uv tool list` / `pip list` may still show an old number after a bump — that is cosmetic now: what tagteam reports and stamps into manifests follows the tree. `tagteam --version` prints the version and the directory it was imported from. `tagteam/installs.py` (Phase 65; imports only `__version__` and the dependency-free `tagteam/safe_read.py` — the guarded `O_NOFOLLOW`/`O_NONBLOCK` + `fstat` bounded reader shared with `diagnostics` — so `diagnostics` and `framework` can both use it) reports a tagteam installed in a project's own `.venv`/`venv`; `doctor` warns and `tagteam state` adds a clause when its version differs from the running one.
 
