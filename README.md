@@ -58,7 +58,7 @@ If you use Claude Code, also install the plugin. Type these two lines inside Cla
 /plugin install tagteam@tagteam
 ```
 
-Without the plugin everything still works, but the command is `/handoff` instead of `/tagteam:handoff`.
+Without the plugin the workflow is the same: setup puts the command in your project, and you type `/handoff` instead of `/tagteam:handoff`. Only the plugin has the session banner and the lead's helper agents. Codex needs no plugin and has no such command: it reads the same rules with `tagteam contract`.
 
 **3. Set up your project**
 
@@ -104,13 +104,17 @@ to this:
 
 **5. Start the phase**
 
-In the **Lead** terminal, tell the agent:
+In the **Lead** terminal, if your lead is Claude Code, type (without the plugin: `/handoff start csv-export`):
 
 ```text
 /tagteam:handoff start csv-export
 ```
 
-If your lead is not Claude Code, say it in words: *Read `tagteam contract`, then start the plan cycle for csv-export.*
+If your lead is Codex or another agent, say it in words:
+
+```text
+Read the handoff contract (`tagteam contract`), then start the plan cycle for csv-export.
+```
 
 **6. What you should see**
 
@@ -123,7 +127,17 @@ tagteam state           # whose turn it is
 tagteam watch status    # is the watcher running, and what did it do last
 ```
 
-With the printed commands (no terminal automation), the watcher only notifies you. You tell the next agent to take its turn with `/tagteam:handoff`, and after the plan is approved you tell the lead `/tagteam:handoff start csv-export impl`.
+**If you opened the terminals yourself,** the watcher does not type for you. It notifies you and prints a `Command:` line. Paste that line into the agent whose turn it is, Claude Code or Codex:
+
+```text
+Read the handoff contract (`tagteam contract`; in Claude Code: /tagteam:handoff) and handoff-state.json, then act on your turn
+```
+
+When the plan is approved, tell the **lead** to go on:
+
+```text
+Read the handoff contract (`tagteam contract`; in Claude Code: /tagteam:handoff) and handoff-state.json, then act on your turn. The plan for csv-export is approved: implement it now, then submit the implementation for review using the contract's start impl workflow.
+```
 
 <details>
 <summary>Choose the terminals yourself, or run each step by hand</summary>
@@ -147,9 +161,11 @@ Terminal automation needs macOS, or tmux (WSL has it). Without them you can run 
 
 </details>
 
-### The commands you will use
+### The commands in Claude Code
 
-| In an agent | What it does | Who |
+Without the plugin, type `/handoff` in place of `/tagteam:handoff`.
+
+| In Claude Code | What it does | Who |
 |---|---|---|
 | `/tagteam:handoff` | reads the role and the state, then does the right thing | both |
 | `/tagteam:handoff start [phase]` | starts a phase with its plan cycle | lead |
@@ -157,7 +173,7 @@ Terminal automation needs macOS, or tmux (WSL has it). Without them you can run 
 | `/tagteam:handoff start --roadmap [phase]` | runs all incomplete phases, in order | lead |
 | `/tagteam:handoff status` | shows where things stand | both |
 
-An agent without Claude Code's commands reads the same rules with `tagteam contract`.
+These are Claude Code commands. In Codex, or any other agent, ask for the same thing in words and point it to `tagteam contract`, as in the examples above.
 
 ## One cycle
 
@@ -190,7 +206,7 @@ A cycle that keeps making progress can take as many rounds as it needs. With the
 
 ```mermaid
 flowchart LR
-    M["Manual<br/>you paste<br/>/tagteam:handoff"] --> W["Watched<br/>tagteam watch drives<br/>your terminals"]
+    M["Manual<br/>you tell each agent<br/>when it is its turn"] --> W["Watched<br/>tagteam watch drives<br/>your terminals"]
     W --> H["Headless<br/>each turn is a fresh<br/>claude -p / codex exec"]
     H --> C["+ Cockpit & Hub<br/>talk to the lead, launch,<br/>watch and steer"]
 ```
