@@ -1655,11 +1655,9 @@ def launch_view(project_dir: str | Path) -> dict | None:
                                " FROM launches ORDER BY id DESC LIMIT 1")
             row = rows[0] if rows else None
             turn = None
-            if row and row.get("conversation_id") and row.get("turn_n") is not None:
-                t = _rows(conn, "SELECT status, error, log_path, finished_at FROM conversation_turns"
-                                " WHERE conversation_id = ? AND n = ?",
-                          (row["conversation_id"], int(row["turn_n"])))
-                turn = t[0] if t else None
+            if row:
+                from tagteam.launch import launch_turn
+                turn = launch_turn(conn, row)
         finally:
             conn.close()
     except Exception:
@@ -1706,7 +1704,7 @@ def launch_view(project_dir: str | Path) -> dict | None:
             return None
     return {"status": status, "command": intent.get("command"), "phase": intent.get("phase"),
             "type": intent.get("type"), "conversation_id": row.get("conversation_id"),
-            "turn_n": row.get("turn_n"), "created_at": row.get("created_at"),
+            "turn_n": (turn or row).get("n", row.get("turn_n")), "created_at": row.get("created_at"),
             "age_s": _age_s(row.get("created_at")), "finished_at": finished, "error": error,
             "log_path": (turn or {}).get("log_path")}
 

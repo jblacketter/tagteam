@@ -539,6 +539,67 @@ class TestTryAgain:
         code, _ = self._start(proj, "a", lambda: sent.append(1) or {"n": 2, "status": "ok"}, retry=True)
         assert (code == 200, sent) == ((True, [1]) if can else (False, []))
 
+    @staticmethod
+    def _says(p, cid, text, status="ok"):
+        from tagteam import db
+        conn = db.connect(project_dir=str(p))
+        try:
+            t = db.add_conversation_turn(conn, conversation_id=cid, ts="2026-01-01T00:00:00+00:00", user_text=text,
+                                         owner_pid=os.getpid(), owner_ident=None)
+            if status != "running":
+                db.finish_conversation_turn(conn, cid, t["n"], status=status, ts="2026-01-01T00:00:01+00:00")
+        finally:
+            conn.close()
+
+    @staticmethod
+    def _record(p, it):
+        from tagteam import db
+        conn = db.connect(project_dir=str(p))
+        try:
+            return db.get_launch(conn, L.launch_key(it))
+        finally:
+            conn.close()
+
+    @pytest.mark.parametrize("old_record", [False, True])
+    @pytest.mark.parametrize("status", ["ok", "failed", "running"])
+    def test_the_arbiters_own_message_in_that_chat_is_not_the_start(self, proj, status, old_record):
+        """Review r1: it was taken for the launch's turn, and the phase could never be started."""
+        from tagteam import db
+        it = _rows_by_slug(proj)["a"]["start"]
+        assert self._start(proj, "a", self._busy)[0] == 409
+        cid = self._record(proj, it)["conversation_id"]
+        if old_record:                                  # what 3.14.22 stored: a number before there was a turn
+            conn = db.connect(project_dir=str(proj))
+            db.update_launch(conn, L.launch_key(it), ts="t", turn_n=1)
+            conn.close()
+        self._says(proj, cid, "Explain the roadmap", status)
+        assert _rows_by_slug(proj)["a"]["last_failed"]["can_retry"] is True
+        sent = []
+        code, res = self._start(proj, "a", lambda: sent.append(1) or {"n": 2, "status": "ok"}, retry=True)
+        assert (code, res["launched"], sent) == (200, True, [1])
+
+    @pytest.mark.parametrize("after", [False, True])
+    def test_a_command_that_did_arrive_only_settles_the_record(self, proj, after):
+        it = _rows_by_slug(proj)["a"]["start"]
+        assert self._start(proj, "a", self._busy)[0] == 409
+        cid = self._record(proj, it)["conversation_id"]
+        self._says(proj, cid, "Explain the roadmap")
+        self._says(proj, cid, it["command"])            # turn 2, whatever number the launch expected
+        if after:
+            self._says(proj, cid, "And now?", "failed")
+        code, res = self._start(proj, "a", lambda: pytest.fail("never sent twice"), retry=True)
+        assert code == 200 and res["launched"] is False and res["existing"] == {"conversation_id": cid, "turn_n": 2}
+        assert self._record(proj, it)["status"] == "succeeded"
+
+    def test_a_running_chat_refuses_the_real_send_and_stays_retryable(self, proj, monkeypatch):
+        it = _rows_by_slug(proj)["a"]["start"]
+        assert self._start(proj, "a", self._busy)[0] == 409
+        cid = self._record(proj, it)["conversation_id"]
+        self._says(proj, cid, "Explain the roadmap", "running")
+        code, res = self._start(proj, "a", None, retry=True)
+        assert code == 409 and "still running" in res["error"]
+        assert _rows_by_slug(proj)["a"]["last_failed"]["can_retry"] is True
+
     def test_a_start_whose_server_died(self, proj):
         from tagteam import db
         it = _rows_by_slug(proj)["c"]["start"]
