@@ -652,9 +652,10 @@
       else eb.textContent = 'Nothing is waiting on anyone right now.';
       // Phase 69: point at the board — the count is the server's (START.ready_count)
       if (!launchPending && !n.inflight && !who && START && START.ready_count) {
-        var go = el('button', 'link-btn', ' ' + START.ready_count + ' phase' + (START.ready_count === 1 ? '' : 's') + ' ready on the Roadmap tab →');
+        var go = el('button', 'link-btn', START.ready_count + ' phase' + (START.ready_count === 1 ? '' : 's') + ' ready on the Roadmap tab →');
         go.type = 'button';
         go.addEventListener('click', function () { showTab('roadmap'); });
+        eb.appendChild(document.createTextNode(' '));   // inside the button, layout drops it
         eb.appendChild(go);
       }
     }
@@ -679,8 +680,11 @@
   function roadmapStart(btn, row) {
     var it = row.start;
     var lead = (NOW && NOW.agents && NOW.agents.lead) || 'the lead';
-    act(btn, '/api/start/launch', { intent: it, ensure_watcher: true }, {
-      confirm: { title: 'Start ' + it.phase + ' — ' + typeWord(it.type) + '?',
+    // Phase 96: a start that failed is refused until the request says it is a retry
+    var again = !!row.last_failed, data = { intent: it, ensure_watcher: true };
+    if (again) data.retry = true;
+    act(btn, '/api/start/launch', data, {
+      confirm: { title: (again ? 'Try again: start ' : 'Start ') + it.phase + ' — ' + typeWord(it.type) + '?',
                  body: 'Turns the watcher on for this project (if it is off) and sends ' + lead + ' the command below as the first message of a chat. Only one start runs at a time.' },
       onDone: function (r) {
         var b = (r && r.body) || {};
@@ -735,8 +739,10 @@
       if (it.command) {
         if (!launch.available) {
           acts.appendChild(el('span', 'muted small rm-guard', launch.reason));
+        } else if (r.last_failed && !r.last_failed.can_retry) {
+          acts.appendChild(el('span', 'muted small', 'The lead already got this command, so the page does not send it again. Look at the lead chat, then send it there if it is still needed.'));
         } else if (START && START.headless && START.headless.ok) {
-          var sb = el('button', 'btn btn-small btn-primary rm-start', it.type === 'impl' ? 'Start implementation' : 'Start');
+          var sb = el('button', 'btn btn-small btn-primary rm-start', r.last_failed ? 'Try again' : it.type === 'impl' ? 'Start implementation' : 'Start');
           sb.type = 'button';
           sb.title = 'tagteam watch --mode headless --pidfile (if needed) + tagteam lead "' + it.command + '"';
           sb.addEventListener('click', function () { roadmapStart(sb, r); });
