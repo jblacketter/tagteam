@@ -35,7 +35,7 @@ context and its token usage recorded. An experimental browser **cockpit**
 the next step, let you talk to the lead, and let you rule, pause or
 interject with the same CLI commands.
 
-<p align="center"><img src="media/tagteam-modes.svg" alt="A ladder rising left to right: Manual (you paste /tagteam:handoff between two agents), Watched (tagteam watch drives your terminals), Headless (each turn is a fresh claude -p / codex exec), + Cockpit & Hub (talk to the lead, launch, watch and steer)" width="100%"></p>
+<p align="center"><img src="media/tagteam-modes.svg" alt="A ladder rising left to right: Manual (you tell each agent when it is its turn), Watched (tagteam watch drives your terminals), Headless (each turn is a fresh claude -p / codex exec), + Cockpit & Hub (talk to the lead, launch, watch and steer)" width="100%"></p>
 
 ## What one phase looks like
 

@@ -392,3 +392,19 @@ def test_the_cockpit_and_the_hub_are_called_experimental_wherever_they_are_intro
         assert "> [!WARNING]" in s
         warning = s[s.index("> [!WARNING]"):][:700]
         assert re.search("experimental and in progress", warning, re.I) and "read-api.md" in warning
+
+
+def test_the_manual_path_pastes_text_any_agent_understands():
+    """Phase 95 review, round 1: a slash command typed into Codex does nothing.
+    What the README tells a manual user to paste is what the watcher says."""
+    from tagteam.contract import STANDARD_TURN_COMMAND
+    from tagteam.watcher import _completion_message
+    s = _section(README.read_text(encoding="utf-8"), "Get started")
+    pasted = [body.strip() for lang, body in _fences(s) if lang == "text"]
+    assert STANDARD_TURN_COMMAND in pasted
+    approved = _completion_message({"phase": "csv-export", "type": "plan", "run_mode": "single-phase"}, "approved")
+    assert approved in pasted
+    assert "/handoff start csv-export" in s.replace("/tagteam:handoff", "")      # the no-plugin form
+    assert "| In Claude Code |" in s
+    for text in (_mermaid_blocks(README.read_text(encoding="utf-8"))[2], (MEDIA / "tagteam-modes.svg").read_text(encoding="utf-8")):
+        assert "handoff" not in text

@@ -1,0 +1,25 @@
+{
+  "state": "in-progress",
+  "ready_for": "lead",
+  "round": 1,
+  "phase": "readme-refresh",
+  "type": "impl",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-27",
+  "baseline": {
+    "sha": "e4d18d9232c1fb416d33c228fe007b533cd4644d",
+    "dirty_paths": [],
+    "captured_at": "2026-12-27T05:59:36.348717+00:00",
+    "source": "copied-from-plan"
+  },
+  "impl_boundary": {
+    "sha": "e4d18d9232c1fb416d33c228fe007b533cd4644d",
+    "dirty": {
+      "docs/handoffs/readme-refresh_plan_rounds.jsonl": "3d39368aab5628a04c4c7eb476e6d70592b44f22d838ed411b4a0384a99d3e0d",
+      "docs/handoffs/readme-refresh_plan_status.json": "88ba87da8579c89914d28bb68e31336f743ee4aa263627bd7e55c254b9eba3b4"
+    },
+    "captured_at": "2026-12-27T05:59:59.272115+00:00",
+    "source": "copied-from-plan"
+  }
+}
