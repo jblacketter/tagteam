@@ -12,7 +12,7 @@ SVGs mirror the four README mermaid blocks node-for-node; a test
 | file | viewBox | mirrors README block | portfolio slot | alt text |
 |---|---|---|---|---|
 | `tagteam-loop.svg` | 800×260 | ① *The loop* | hero (the `aegis-flow` slot) | The tagteam loop: a roadmap phase goes to the Lead who writes the plan, the Reviewer reviews it and requests changes or approves, the Lead implements, the Reviewer reviews the implementation and approves (next phase) or requests changes; either review can escalate to the Arbiter, whose ruling takes the reviewer's seat: request changes hands the turn back to the Lead, approving the plan sends it to implementation, approving the implementation advances the roadmap. |
-| `tagteam-cycle.svg` | 800×260 | ② *One cycle* | detail hero | One cycle as a state machine: Submitted → Changes (request changes) → Submitted (round N+1); Submitted → Approved; Submitted → Escalated on ESCALATE / NEED_HUMAN or after 10 consecutive stale rounds; the arbiter's ruling approves or hands changes back; AMEND loops on the same round. |
+| `tagteam-cycle.svg` | 800×260 | ② *One cycle* | detail hero | One cycle as a state machine: Submitted → Changes (request changes) → Submitted (round N+1); Submitted → Approved; Submitted → Escalated on ESCALATE / NEED_HUMAN or after 10 consecutive stale rounds; the arbiter's ruling approves or hands changes back, and an answer to the reviewer returns to Submitted; AMEND loops on the same round. |
 | `tagteam-modes.svg` | 800×240 | ③ *Choose how much runs by itself* | tiers (the `aegis-tiers` slot) | A ladder rising left to right: Manual (you paste /tagteam:handoff between two agents), Watched (tagteam watch drives your terminals), Headless (each turn is a fresh claude -p / codex exec), + Cockpit & Hub (talk to the lead, launch, watch and steer). |
 | `tagteam-headless.svg` | 800×260 | ④ *Headless: fresh process per turn* | detail hero | The 3.0 architecture: watcher → fresh turn process → files/DB → turn flip back; the cockpit reads over SSE, the hub mounts one cockpit per project, the arbiter pauses / interjects / rules through the cockpit, which runs the same CLI commands. |
 
@@ -81,5 +81,5 @@ metadata (test).
 | `../assets/banner.svg` | 1280×400 | the top of the README. One 15-second loop is one cycle: submitted, changes requested, fixed, approved. The motion is CSS inside the file and runs only when the viewer has not asked for reduced motion; without it, the finished scene shows |
 | `../assets/social-card.svg`, `../assets/social-card.png` | 1280×640 | the still version, for the repository's social preview (uploaded by hand in the GitHub settings) |
 
-They use the same palette and follow the same rules as the diagrams (no script, no external reference, at
-most 20 KB).
+They use the same palette and follow the same rules as the diagrams (no script, no external reference, each
+SVG at most 20 KB).

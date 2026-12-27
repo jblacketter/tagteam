@@ -1,4 +1,4 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 260" fill="none" role="img" aria-label="One tagteam cycle as a state machine: the lead submits, the reviewer requests changes or approves or escalates; the lead re-submits after changes; ten consecutive stale rounds auto-escalate; the arbiter's ruling approves or hands changes back">
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 800 260" fill="none" role="img" aria-label="One tagteam cycle as a state machine: the lead submits, the reviewer requests changes or approves or escalates; the lead re-submits after changes; ten consecutive stale rounds auto-escalate; the arbiter's ruling approves or hands changes back, and an answer to the reviewer returns to Submitted">
   <defs>
     <marker id="ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#8899aa"/></marker>
     <marker id="ar-green" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="8" markerHeight="8" orient="auto-start-reverse"><path d="M0 0 L10 5 L0 10 z" fill="#34d399"/></marker>
@@ -42,7 +42,9 @@
   <path d="M592 194 L680 112" stroke="#34d399" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#ar-green)"/>
   <text x="650" y="160" text-anchor="start" fill="#34d399" font-family="monospace" font-size="9">arbiter rules approve</text>
   <path d="M436 220 L294 220" stroke="#e8a838" stroke-width="1.2" stroke-dasharray="4 3" marker-end="url(#ar-amber)"/>
-  <text x="365" y="200" text-anchor="middle" fill="#e8a838" font-family="monospace" font-size="9">arbiter rules</text>
-  <text x="365" y="212" text-anchor="middle" fill="#e8a838" font-family="monospace" font-size="9">request-changes / answers</text>
+  <text x="365" y="190" text-anchor="middle" fill="#e8a838" font-family="monospace" font-size="9">arbiter rules</text>
+  <text x="365" y="201" text-anchor="middle" fill="#e8a838" font-family="monospace" font-size="9">request-changes /</text>
+  <text x="365" y="212" text-anchor="middle" fill="#e8a838" font-family="monospace" font-size="9">answers the lead</text>
+  <text x="20" y="250" fill="#8899aa" font-family="monospace" font-size="9">arbiter answers the reviewer: back to Submitted</text>
   <text x="600" y="250" text-anchor="middle" fill="#8899aa" font-family="monospace" font-size="9">a progressing cycle never auto-escalates, however long it runs</text>
 </svg>

@@ -46,8 +46,10 @@ This is the terminal workflow, the recommended way to use tagteam.
 **2. Install tagteam**
 
 ```bash
-pip install tagteam        # or: uv tool install tagteam
+uv tool install tagteam    # or: pip install tagteam
 ```
+
+The agents run `tagteam` themselves in new terminals, so it has to work there too. If you used `pip` in a virtual environment, check that `tagteam --version` runs in a fresh terminal.
 
 If you use Claude Code, also install the plugin. Type these two lines inside Claude Code, once per machine:
 
@@ -65,16 +67,16 @@ cd ~/projects/myproject
 tagteam quickstart
 ```
 
-It asks for two agent names, lead first. Answer `claude` and `codex`. Then it adds the workflow files and opens three terminals: **Lead**, **Watcher** and **Reviewer**.
+It asks for two agent names, lead first. Answer `claude` and `codex`. Then it adds the workflow files and sets up three terminals: **Lead**, **Watcher** and **Reviewer**.
 
 | You have | What opens |
 |---|---|
 | macOS with iTerm2 | three tabs in one window |
-| macOS or Linux with tmux | three panes in one session |
+| macOS or Linux with tmux | three panes in a session that runs in the background: open it with `tmux attach -t tagteam` |
 | macOS with neither | three Terminal.app windows (macOS asks once for permission to control Terminal) |
 | anything else, including Windows | nothing: it prints three commands for you to run in terminals you open |
 
-In the first three cases the agents start and get their first message by themselves. If an agent did not get it, or you opened the terminals yourself, paste this into **both** agents:
+In the first three cases the agents start and get their first message by themselves, so you can skip the *SESSION READY* box that quickstart prints. If an agent did not get the message, or you opened the terminals yourself, paste this into **both** agents:
 
 ```text
 Read tagteam.yaml to see your role, project instructions in AGENTS.md and CLAUDE.md if present, and docs/workflows.md, then read the handoff contract (`tagteam contract`; in Claude Code: /tagteam:handoff) for the workflow.
@@ -121,7 +123,7 @@ tagteam state           # whose turn it is
 tagteam watch status    # is the watcher running, and what did it do last
 ```
 
-With the printed commands (no terminal automation), the watcher only notifies you. You tell the next agent to take its turn with `/tagteam:handoff`.
+With the printed commands (no terminal automation), the watcher only notifies you. You tell the next agent to take its turn with `/tagteam:handoff`, and after the plan is approved you tell the lead `/tagteam:handoff start csv-export impl`.
 
 <details>
 <summary>Choose the terminals yourself, or run each step by hand</summary>
@@ -135,8 +137,6 @@ tagteam session start                  # opens the terminals and starts the agen
 tagteam session start --no-launch      # opens the terminals only
 tagteam session kill                   # closes the session
 ```
-
-Reattach to tmux later with `tmux attach -t tagteam`.
 
 </details>
 
@@ -171,7 +171,8 @@ stateDiagram-v2
     Submitted --> Escalated: reviewer ESCALATE / NEED_HUMAN
     Submitted --> Escalated: REQUEST_CHANGES after 10 consecutive stale rounds (auto)
     Escalated --> Approved: arbiter rules approve
-    Escalated --> Changes: arbiter rules request-changes / answers
+    Escalated --> Changes: arbiter rules request-changes / answers the lead
+    Escalated --> Submitted: arbiter answers the reviewer
     Approved --> [*]
 ```
 
@@ -181,7 +182,7 @@ A cycle ends when the reviewer approves. It comes to you in three cases:
 |---|---|
 | The reviewer escalates a disagreement | `tagteam rule approve` or `tagteam rule request-changes --content "..."` |
 | The lead re-submitted unchanged content for **10 consecutive stale rounds** | the same |
-| An agent asks a question only you can answer | `tagteam rule answer --to lead\|reviewer --content "..."` |
+| An agent asks a question only you can answer | `tagteam rule answer --to lead\|reviewer --content "..."`: the turn goes to the one you answer |
 
 A cycle that keeps making progress can take as many rounds as it needs. With the optional briefer on, `tagteam brief` gives you each side's position, the crux and a recommendation first. More: [escalations](docs/how-tagteam-works.md#escalations).
 
@@ -200,6 +201,8 @@ Every mode is the same loop over the same files.
 - **Watched** (what `quickstart` sets up): `tagteam watch` types the next command into the right terminal. Add `--confirm` to approve each send, or use `--mode notify` to only be told.
 - **Headless**: each turn is a fresh agent process, with no terminals.
 - **Cockpit and hub**: a browser view on top. [Experimental](#cockpit-and-hub-experimental).
+
+One watcher runs per project. To change its mode, stop the one that `quickstart` started first (Ctrl+C in the Watcher terminal).
 
 You can steer any of them:
 
@@ -272,7 +275,7 @@ More: [the cockpit](docs/how-tagteam-works.md#cockpit), [talking to the lead](do
 
 All of these are off until you turn them on.
 
-**Gatekeeper.** A script, not a model, runs your tests and two quick checks before each implementation review. A failure goes straight back to the lead, so no reviewer turn is spent on a broken build. `tagteam gate check` is the lead's own check before submitting. [More](docs/how-tagteam-works.md#gatekeeper)
+**Gatekeeper.** A script, not a model, runs your tests and two quick checks before each implementation review. A failure goes straight back to the lead, without spending a reviewer turn. After two failures in a row (you can change the number) the next one goes to the reviewer with the report, so nobody gets stuck. `tagteam gate check` is the lead's own check before submitting. [More](docs/how-tagteam-works.md#gatekeeper)
 
 ```yaml
 # tagteam.yaml
