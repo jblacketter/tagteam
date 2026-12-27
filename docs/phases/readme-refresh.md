@@ -3,8 +3,8 @@
 ## Status
 - [x] Planning: approved round 1 (2026-12-26)
 - [x] Implementation: the arbiter accepted the banner on 2026-12-26
-- [ ] Implementation Review
-- [ ] Complete
+- [x] Implementation Review: approved round 2 (2026-12-26)
+- [x] Complete
 
 ## Summary
 Asked for by the arbiter on 2026-12-26: many phases shipped in recent weeks and the README did not keep up.
