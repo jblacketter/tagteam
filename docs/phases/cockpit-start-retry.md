@@ -4,8 +4,8 @@
 - [x] Planning: none. The arbiter asked for these two fixes directly (2026-12-26), so this goes straight to an
   implementation review.
 - [x] Implementation
-- [ ] Implementation Review: round 1 asked for changes
-- [ ] Complete
+- [x] Implementation Review: approved round 2 (2026-12-26)
+- [x] Complete
 
 ## Summary
 Two cockpit defects found during Phase 95 (`docs/cockpit-issues.md`):
