@@ -56,7 +56,7 @@ jobs:
 
       # PyPI shows the README without the repository around it. Changes this
       # checkout only; the committed README keeps its relative paths.
-      - name: Point the README's images and links at this tag
+      - name: Make the README work outside the repository
         run: python scripts/pypi_readme.py "${GITHUB_REF_NAME}"
 
       - name: Build sdist and wheel
