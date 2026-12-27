@@ -9,8 +9,8 @@ authors:
 repository-code: "https://github.com/jblacketter/tagteam"
 url: "https://github.com/jblacketter/tagteam"
 license: Apache-2.0
-version: 3.14.22
-date-released: 2026-12-24
+version: 3.14.23
+date-released: 2026-12-26
 keywords:
   - ai-agents
   - multi-agent

@@ -5,7 +5,7 @@
   implementation review.
 - [x] Implementation
 - [x] Implementation Review: approved round 2 (2026-12-26)
-- [x] Complete
+- [x] Complete: merged (PR #86, 2026-12-26)
 
 ## Summary
 Two cockpit defects found during Phase 95 (`docs/cockpit-issues.md`):
