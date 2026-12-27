@@ -125,3 +125,10 @@ Throwaway project on port 8768, headless watcher started from the page. Four mes
 ## 2026-12-24: the New button and a cut-off answer (found in the Phase 91 review): ADDRESSED by Phase 93
 - `btn-lead-new` reads `r.body.conversation.id` without checking it. If the answer is cut off after its headers,
   the page raises an error and shows no message. It blocks nothing. The composer's own path was fixed in Phase 91.
+
+## 2026-12-26: two small ones, found while refreshing the docs (Phase 95). Open.
+- **A failed Start cannot be repeated from the page.** `launch.py` answers 409 "retry with retry:true" when an
+  earlier start of the same phase from the same recorded state failed, and `roadmapStart()` in `cockpit.js`
+  never sends `retry`. Found by reading the code, not reproduced. The way around it is **Copy command**.
+- **A missing space** in the quiet line on an idle project: "Nothing in progress.2 phases ready on the Roadmap
+  tab". Seen in Chromium on 3.14.22.
