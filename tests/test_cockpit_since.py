@@ -634,3 +634,11 @@ def test_the_page_and_the_server_agree_on_the_limit_and_nothing_is_html():
     names = re.findall(r"^  function (\w+)", js, re.M)
     assert len(names) == len(set(names)), "two functions of one name: the later one replaces the earlier everywhere"
     assert "innerHTML" not in block and "insertAdjacentHTML" not in block
+
+
+def test_the_idle_line_and_its_link_are_two_sentences(page):
+    """Phase 96: the space was inside the button, where layout drops it ("progress.2 phases")."""
+    r = page("NETWORK['/api/start'].ready_count = 2; NETWORK['/api/start'].intent = null;",
+             "RESULT.line = $('needs-empty-body').innerText; RESULT.link = $('needs-empty-body').querySelector('button').textContent;")
+    assert r["line"] == "Nothing in progress. 2 phases ready on the Roadmap tab →"
+    assert r["link"] == "2 phases ready on the Roadmap tab →"

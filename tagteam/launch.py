@@ -30,6 +30,7 @@ import hashlib
 import json
 import os
 import re
+import sqlite3
 import subprocess
 import sys
 import threading
@@ -199,6 +200,39 @@ def launch_key(intent: dict) -> str:
     obs = intent.get("observed") or {}
     raw = json.dumps({"command": intent.get("command"), "observed": obs}, sort_keys=True)
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
+def failed_starts(project_dir: str | Path, intents: list[dict]) -> dict[str, dict]:
+    """Phase 96: {launch key: {error, finished_at, log_path, can_retry}} for each
+    of these intents whose recorded start failed, so a plain `launch()` of it is
+    refused until something changes. Looked up by the key `launch()` uses: any
+    phase, however old. `can_retry` is `_attempt()`'s own rule: a command that
+    reached the lead is never sent again. Reads only; creates no database."""
+    from tagteam import db
+    conn, _ = db.connect_for_read(str(project_dir))
+    if conn is None:
+        return {}
+    out: dict[str, dict] = {}
+    try:
+        for key in {launch_key(i) for i in intents if i and i.get("command")}:
+            row = db.get_launch(conn, key)
+            if row is None or row["status"] == "succeeded":
+                continue
+            turn = None
+            if row.get("conversation_id") and row.get("turn_n"):
+                turn = db.get_conversation_turn(conn, row["conversation_id"], int(row["turn_n"]))
+            error, finished = row.get("error"), row.get("finished_at")
+            if row["status"] == "pending":
+                if not _owner_gone(row.get("owner_pid"), row.get("owner_ident")):
+                    continue
+                error = "orphaned: the launching process died"
+            out[key] = {"error": error, "finished_at": finished, "log_path": (turn or {}).get("log_path"),
+                        "can_retry": turn is None or turn.get("status") == "ok" or _never_ran(turn)}
+    except sqlite3.DatabaseError:        # an older database without these tables
+        return {}
+    finally:
+        conn.close()
+    return out
 
 
 # --------------------------------------------------------- start payload ----

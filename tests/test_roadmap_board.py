@@ -474,3 +474,103 @@ class TestReviewR1:
           var RESULT = { open: document.querySelector('.rm-group[data-group="done"]').open };
         """)
         assert r == {"open": False}
+
+
+# ---------------------------------------------------------------------------
+# Phase 96: a failed Start can be tried again from its own row
+# ---------------------------------------------------------------------------
+
+def _rows_by_slug(p):
+    return {r["slug"]: r for g in capi.roadmap_payload(p)["groups"].values() for r in g}
+
+
+class TestTryAgain:
+    @pytest.fixture
+    def proj(self, tmp_path, fake_path, monkeypatch):
+        monkeypatch.setattr(L, "start_watcher", lambda root, mode="headless", wait_s=5.0:
+                            {"ok": True, "pid": os.getpid(), "mode": mode, "message": "fake"})
+        return _proj(tmp_path, roadmap=GRAPH)
+
+    def _start(self, p, phase, send, **kw):
+        return L.launch(p, intent=_rows_by_slug(p)[phase]["start"], config=read_config(p / "tagteam.yaml"), by="t", send=send, **kw)
+
+    @staticmethod
+    def _busy():
+        from tagteam import lead_chat
+        raise lead_chat.LeadBusy({"stem": "cycle-r3"}, "owner alive")
+
+    def test_every_failed_phase_says_so_not_only_the_newest_and_not_only_for_a_day(self, proj):
+        from tagteam import db
+        assert self._start(proj, "a", self._busy)[0] == 409
+        assert self._start(proj, "c", self._busy)[0] == 409
+        conn = db.connect(project_dir=str(proj))
+        try:
+            conn.execute("UPDATE launches SET created_at=?, updated_at=?, finished_at=?", ("2026-01-01T00:00:00+00:00",) * 3)
+            conn.commit()
+        finally:
+            conn.close()
+        rows = _rows_by_slug(proj)
+        for slug in ("a", "c"):                       # exactly the rows whose plain Start is refused
+            assert "slot busy" in rows[slug]["last_failed"]["error"] and rows[slug]["last_failed"]["can_retry"] is True
+            assert self._start(proj, slug, lambda: pytest.fail("must not send"))[0] == 409
+        assert "last_failed" not in rows["b"] and "last_failed" not in rows["d"]
+        sent = []
+        assert self._start(proj, "a", lambda: sent.append(1) or {"n": 1, "status": "ok"}, retry=True)[0] == 200
+        assert sent == [1] and "last_failed" not in _rows_by_slug(proj)["a"] and "last_failed" in _rows_by_slug(proj)["c"]
+
+    @pytest.mark.parametrize("status,error,can", [("failed", "boom", False), ("cancelled", None, False),
+                                                  ("failed", "aborted before running: x", True)])
+    def test_a_command_the_lead_already_got_is_not_offered_again(self, proj, status, error, can):
+        from tagteam import db, lead_chat
+        it = _rows_by_slug(proj)["a"]["start"]
+        cid = lead_chat.new_conversation(proj, provider="claude")["id"]
+        conn = db.connect(project_dir=str(proj))
+        try:
+            db.add_conversation_turn(conn, conversation_id=cid, ts="2026-01-01T00:00:00+00:00", user_text=it["command"],
+                                     owner_pid=999999, owner_ident="gone")
+            db.finish_conversation_turn(conn, cid, 1, status=status, ts="2026-01-01T00:00:00+00:00", error=error)
+            db.claim_launch(conn, key=L.launch_key(it), ts="2026-01-01T00:00:00+00:00", intent_json=json.dumps(it),
+                            owner_pid=999999, owner_ident="gone")
+            db.update_launch(conn, L.launch_key(it), ts="2026-01-01T00:00:00+00:00", status="failed", error="e", conversation_id=cid, turn_n=1)
+        finally:
+            conn.close()
+        assert _rows_by_slug(proj)["a"]["last_failed"]["can_retry"] is can
+        sent = []                                      # the server's own rule, for the same record
+        code, _ = self._start(proj, "a", lambda: sent.append(1) or {"n": 2, "status": "ok"}, retry=True)
+        assert (code == 200, sent) == ((True, [1]) if can else (False, []))
+
+    def test_a_start_whose_server_died(self, proj):
+        from tagteam import db
+        it = _rows_by_slug(proj)["c"]["start"]
+        conn = db.connect(project_dir=str(proj))
+        try:
+            db.claim_launch(conn, key=L.launch_key(it), ts="2026-01-01T00:00:00+00:00", intent_json=json.dumps(it),
+                            owner_pid=999999, owner_ident="gone")
+        finally:
+            conn.close()
+        got = _rows_by_slug(proj)["c"]["last_failed"]
+        assert "orphaned" in got["error"] and got["can_retry"] is True
+
+    def test_a_failure_from_an_earlier_state_is_not_this_start(self, proj):
+        from tagteam import cycle
+        assert self._start(proj, "a", self._busy)[0] == 409
+        assert "last_failed" in _rows_by_slug(proj)["a"]
+        cycle.init_cycle("a", "plan", "Claude", "Codex", "x", project_dir=str(proj), updated_by="Claude")
+        _abort(proj, "a", "plan")
+        assert "last_failed" not in _rows_by_slug(proj)["a"]
+
+    def test_the_button(self):
+        r = _run_board_in_chromium(r"""
+          var rows = PAYLOAD.groups.ready;
+          rows[0].last_failed = { error: 'slot busy', finished_at: null, log_path: null, can_retry: true };
+          rows[1].last_failed = { error: 'lead turn failed', finished_at: null, log_path: null, can_retry: false };
+          renderRoadmap(PAYLOAD);
+          function row(s) { return document.querySelector('.rm-row[data-slug="' + s + '"]'); }
+          function labels(s) { return Array.prototype.map.call(row(s).querySelectorAll('button'), function (b) { return b.textContent; }); }
+          var RESULT = { a: labels('a'), c: labels('c'), why: row('c').innerText };
+          row('a').querySelector('.rm-start').click();
+          RESULT.posts = POSTS;
+        """)
+        assert r["a"] == ["Try again", "Copy command"] and r["c"] == ["Copy command"]
+        assert "already got this command" in r["why"]
+        assert r["posts"][0]["data"]["retry"] is True and r["posts"][0]["title"] == "Try again: start a — plan?"

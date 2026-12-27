@@ -2406,11 +2406,12 @@ def roadmap_payload(project_dir: str | Path) -> dict:
     b = _rm.board(project_dir)
     n = now_payload(project_dir)
     b["launch"] = launch_availability(project_dir, n)
-    lv = n.get("launch") or {}
-    if lv.get("status") == "failed" and lv.get("phase"):          # a failed Start shows on its row
-        for rows in b["groups"].values():
-            for r in rows:
-                if r["slug"] == lv["phase"]:
-                    r["last_failed"] = {"error": lv.get("error"), "finished_at": lv.get("finished_at"),
-                                        "log_path": lv.get("log_path")}
+    # Phase 96: each row's own record, by the key Start would use
+    from tagteam import launch as _launch
+    rows = [r for g in b["groups"].values() for r in g if (r.get("start") or {}).get("command")]
+    failed = _launch.failed_starts(project_dir, [r["start"] for r in rows])
+    for r in rows:
+        last = failed.get(_launch.launch_key(r["start"]))
+        if last:
+            r["last_failed"] = last
     return b

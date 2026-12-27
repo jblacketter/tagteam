@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 96: A failed Start can be tried again (cockpit-start-retry)
+- **Status:** In progress
+- **Description:** The Roadmap tab offers Try again on every phase whose start failed, unless the lead already got the command, and the idle line gets its missing space. Arbiter request, 2026-12-26; both were found in Phase 95. See `docs/phases/cockpit-start-retry.md`.
+
 ### Phase 95: README and docs refresh (readme-refresh)
 - **Status:** ✅ Complete. Impl approved round 2 (2026-12-26); gate: 3,129 passed, 7 skipped at `9e2fdb0`. Docs only, no release.
 - **Description:** A clear Get started section, the cockpit marked experimental and in progress, wrong claims in the user-facing docs corrected, and a new banner, social card and screenshots. Arbiter request, 2026-12-26, to go through review with Codex. See `docs/phases/readme-refresh.md`.
