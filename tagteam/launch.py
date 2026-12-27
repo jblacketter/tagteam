@@ -202,6 +202,24 @@ def launch_key(intent: dict) -> str:
     return hashlib.sha256(raw.encode("utf-8")).hexdigest()
 
 
+def launch_turn(conn, row: dict) -> dict | None:
+    """The turn that carried this launch's command to the lead, or None. A
+    launch knows its conversation before the turn exists, and the arbiter can
+    write in that conversation too, so a turn number proves nothing: the text
+    does. A delivered turn wins over one that never reached the agent."""
+    from tagteam import db
+    if not row.get("conversation_id"):
+        return None
+    try:
+        command = (json.loads(row.get("intent_json") or "{}") or {}).get("command")
+    except (ValueError, AttributeError):
+        command = None
+    if not command:          # unreadable intent: keep the recorded number, never re-send on a doubt
+        return db.get_conversation_turn(conn, row["conversation_id"], int(row["turn_n"])) if row.get("turn_n") else None
+    ours = [t for t in db.list_conversation_turns(conn, row["conversation_id"]) if t.get("user_text") == command]
+    return next((t for t in reversed(ours) if not _never_ran(t)), ours[-1] if ours else None)
+
+
 def failed_starts(project_dir: str | Path, intents: list[dict]) -> dict[str, dict]:
     """Phase 96: {launch key: {error, finished_at, log_path, can_retry}} for each
     of these intents whose recorded start failed, so a plain `launch()` of it is
@@ -218,9 +236,7 @@ def failed_starts(project_dir: str | Path, intents: list[dict]) -> dict[str, dic
             row = db.get_launch(conn, key)
             if row is None or row["status"] == "succeeded":
                 continue
-            turn = None
-            if row.get("conversation_id") and row.get("turn_n"):
-                turn = db.get_conversation_turn(conn, row["conversation_id"], int(row["turn_n"]))
+            turn = launch_turn(conn, row)
             error, finished = row.get("error"), row.get("finished_at")
             if row["status"] == "pending":
                 if not _owner_gone(row.get("owner_pid"), row.get("owner_ident")):
@@ -532,10 +548,10 @@ def _partial_state(root: Path, row: dict) -> dict:
         alive = procs.pid_alive(wp) and (not row.get("watcher_ident") or procs.identity(wp) == row.get("watcher_ident"))
         watcher = {"pid": wp, "alive": bool(alive)}
     turn = None
-    if row.get("conversation_id") and row.get("turn_n"):
+    if row.get("conversation_id"):
         conn = db.connect(project_dir=str(root))
         try:
-            t = db.get_conversation_turn(conn, row["conversation_id"], int(row["turn_n"]))
+            t = launch_turn(conn, row)
         finally:
             conn.close()
         if t:
@@ -687,10 +703,10 @@ def _attempt(root: Path, key: str, row: dict, live: dict, config, by: str, ensur
     # stays pending. A persisted conversation whose turn never got created
     # is reused.
     cid = row.get("conversation_id")
-    if cid and row.get("turn_n"):
+    if cid:
         c = db.connect(project_dir=str(root))
         try:
-            existing = db.get_conversation_turn(c, cid, int(row["turn_n"]))
+            existing = launch_turn(c, row)
         finally:
             c.close()
         if existing is not None and not _never_ran(existing):
@@ -704,8 +720,9 @@ def _attempt(root: Path, key: str, row: dict, live: dict, config, by: str, ensur
                                               title=live["command"])
             cid = conv["id"]
         # persist the conversation reference before the turn runs, so a crash
-        # mid-turn leaves a recoverable trace (turn_n is the expected number)
-        _persist(conversation_id=cid, turn_n=1)
+        # mid-turn leaves a recoverable trace (launch_turn() finds the turn by
+        # its text; no number is recorded before there is a turn)
+        _persist(conversation_id=cid, turn_n=None)
         if background and send is None:
             handle = lead_chat.start_turn(root, cid, live["command"], config=config, by=by)
             handle_box["handle"] = handle
@@ -764,7 +781,7 @@ def _finalize_from_turn(root: Path, key: str, cid: str, turn: dict, watcher_info
     n = (turn or {}).get("n")
     ref = {"conversation_id": cid, "turn_n": n}
     if status == "ok":
-        persist(status="succeeded", finished_at=_now_iso())
+        persist(status="succeeded", finished_at=_now_iso(), turn_n=n)
         payload = {"ok": True, "launched": launched, "status": "succeeded", "conversation_id": cid,
                    "turn": turn, "watcher": watcher_info,
                    "message": "launched" if launched else "the lead turn already exists"}

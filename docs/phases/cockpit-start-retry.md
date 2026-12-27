@@ -4,7 +4,7 @@
 - [x] Planning: none. The arbiter asked for these two fixes directly (2026-12-26), so this goes straight to an
   implementation review.
 - [x] Implementation
-- [ ] Implementation Review
+- [ ] Implementation Review: round 1 asked for changes
 - [ ] Complete
 
 ## Summary
@@ -28,6 +28,11 @@ read API promise (`last_failed` is not in `read_api.STABLE`); a release.
 - **`can_retry`** is the rule `_attempt()` already applies: true when no turn was recorded, when the turn
   never reached the agent (`_never_ran`), or when the turn in fact succeeded (a retry then only settles the
   record). Otherwise the command was delivered and is never sent again.
+- **Which turn is the launch's** (impl review, round 1). A launch stored turn number 1 before the turn
+  existed. If the start then failed and the arbiter wrote in that chat, their message was turn 1, a retry
+  settled on it, and the phase could never be started. `launch_turn()` now finds the turn by its text, the
+  command, in the launch's own conversation. The page, the retry, the "Now" payload and the partial state all
+  use it, and no number is stored before there is a turn. Records from older versions are read the same way.
 - **The row.** `can_retry` true: the button reads **Try again** and posts `retry: true`. False: no button, a
   sentence that points to the lead chat, and **Copy command** stays.
 - **The space** is a text node between the sentence and the link. Inside the button, layout drops it.
@@ -38,3 +43,4 @@ read API promise (`last_failed` is not in `read_api.STABLE`); a release.
 3. A command that reached the lead is not offered again.
 4. A failure recorded in an earlier state does not mark today's row.
 5. The idle line reads as two sentences, measured in a real browser.
+6. The arbiter's own message in the launch's chat is never taken for the start.
