@@ -17,7 +17,7 @@ round text authored right here (nothing is copied from a real project):
              growing for a minute, a passed gate and three finished turns
   demo-docs  impl cycle approved                             -> Quiet
   demo-idle  no cycle yet, roadmap has an open phase, plus a canned Lead
-             conversation (two turns)                        -> Start card + Lead panel
+             conversation (two turns)                        -> Roadmap tab + lead lane
 
 plus DIR/registry.json listing exactly those three paths, so `tagteam hub
 --registry DIR/registry.json` never reads ~/.tagteam/projects.json.
@@ -194,8 +194,10 @@ def _seed_conversation(project: Path) -> None:
                                          owner_pid=None, owner_ident=None)
             log_path, events_path = lead_chat._turn_paths(project, cid, t["n"])
             events_path.write_text(json.dumps({"type": "assistant", "message": {"content": [{"type": "text", "text": lead}]}}) + "\n"
-                                   + json.dumps({"type": "result", "result": lead, "session_id": "demo-session",
-                                                 "usage": {"input_tokens": 1200, "output_tokens": 180}}) + "\n",
+                                   + json.dumps({"type": "result", "subtype": "success", "result": lead, "session_id": "demo-session",
+                                                 "num_turns": 1, "duration_ms": 58_000,
+                                                 "usage": {"input_tokens": 1200, "output_tokens": 180,
+                                                           "cache_read_input_tokens": 9600}}) + "\n",
                                    encoding="utf-8")
             log_path.write_text(f"[claude] {lead}\n[tagteam] conversation turn ok\n", encoding="utf-8")
             db.finish_conversation_turn(conn, cid, t["n"], status="ok", ts=_iso(base + timedelta(minutes=6 * i + 1)),

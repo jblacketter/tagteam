@@ -1,14 +1,14 @@
 # How tagteam works
 
-The long version of the [README](../README.md), section by section, in the
-same order. Each heading below is the anchor the README links to.
+The long version of the [README](../README.md). To set tagteam up for the first time, start with
+[Get started](../README.md#get-started). Each heading below is an anchor the README links to.
 
-- [The loop](#loop) · [One cycle](#cycle) · [Modes](#modes) · [Headless](#headless) · [Arbiter controls](#controls) · [Escalations and the briefer](#escalations) · [The cockpit](#cockpit) · [Talking to the lead](#lead) · [The hub](#hub) · [The Saloon](#saloon) · [Files tagteam writes](#files)
+- [The loop](#loop) · [One cycle](#cycle) · [Modes](#modes) · [Headless](#headless) · [Arbiter controls](#controls) · [Escalations and the briefer](#escalations) · [Gatekeeper](#gatekeeper) · [Reviewer panels](#panels) · [Roadmap dependencies](#roadmap-dag) · [Measuring](#measuring) · [The cockpit (experimental)](#cockpit) · [Talking to the lead](#lead) · [The hub (experimental)](#hub) · [The Saloon](#saloon) · [Setup, plugin and upgrades](#setup) · [Files tagteam writes](#files)
 
 <a id="loop"></a>
 ## The loop
 
-Work progresses phase by phase. Each phase is listed in `docs/roadmap.md` and goes through two cycles: **plan**, then **impl** (implementation). The lead opens a cycle by submitting; the reviewer responds with `APPROVE`, `REQUEST_CHANGES`, `ESCALATE` (a disagreement only the human can settle) or `NEED_HUMAN` (a question only the human can answer). Approval closes the cycle; a plan approval means "implement it, then open the impl cycle"; an impl approval means "phase complete, next phase".
+Work progresses phase by phase. Each phase is listed in `docs/roadmap.md` and goes through two cycles: **plan**, then **impl** (implementation). The lead opens a cycle by submitting; the reviewer responds with `APPROVE`, `REQUEST_CHANGES`, `ESCALATE` (a disagreement only the human can settle) or `NEED_HUMAN` (a question only the human can answer). Approval closes the cycle; a plan approval means "implement it, then open the impl cycle"; an impl approval ends the phase. A single-phase run (the default) stops there; a full-roadmap run goes on to the next ready phase. Standing orders can change which of the two happens.
 
 State is tracked in `handoff-state.json` (current turn) and `docs/handoffs/<phase>_<type>_rounds.jsonl` + `_status.json` (per-cycle rounds). Either agent can pick up where the other left off at any time. Every cycle/state write resolves the project root by walking up from the current directory to the nearest `tagteam.yaml` before falling back to `git rev-parse` — so a nested git repository never shadows the outer tagteam project.
 
@@ -21,7 +21,7 @@ A **round** is one lead `SUBMIT_FOR_REVIEW` plus the reviewer's response. `AMEND
 
 **Auto-escalation.** Every `REQUEST_CHANGES` checks how many *consecutive* lead submissions were byte-identical to the one before (the first submission is the baseline and is never itself stale). At **10 consecutive stale rounds** the cycle escalates to the arbiter automatically. A cycle that keeps changing — even slowly — never trips this; a long, progressing cycle can go well beyond ten rounds.
 
-**Escalated / needs-human** cycles wait for the arbiter's ruling (below). A ruling `approve` closes the cycle from the reviewer's seat; `request-changes` hands the turn back to the lead without re-arming auto-escalation; `answer` (for `NEED_HUMAN`) delivers the answer as an interjection and re-arms the cycle for the role that asked.
+**Escalated / needs-human** cycles wait for the arbiter's ruling (below). An escalation takes `approve` or `request-changes`; a question (`NEED_HUMAN`) takes `answer`. A ruling `approve` closes the cycle from the reviewer's seat; `request-changes` hands the turn back to the lead without re-arming auto-escalation; `answer` (for `NEED_HUMAN`) delivers the answer as an interjection and re-arms the cycle for the role that asked.
 
 <a id="modes"></a>
 ## Modes: manual, watched, headless
@@ -70,7 +70,7 @@ agents:
 
 Defaults are the least-privileged unattended settings that still let the agent edit the repo and run the cycle CLI: Claude runs with `--permission-mode acceptEdits --allowedTools Bash Read Edit Write Glob Grep`; Codex with `--sandbox workspace-write -c approval_policy=never`. Anything you put in `args` is checked against a per-provider option table so a stray token can never become the prompt or override tagteam's own flags.
 
-Interactive modes are unchanged — headless is a peer mode. It is also the path for **Windows**: it needs only `subprocess`, and the test suite runs on `windows-latest` in CI (a real signed-in CLI smoke on Windows is best-effort; see the Phase 31 findings doc).
+Interactive modes are unchanged — headless is a peer mode. It is also the path for **Windows**: it needs only `subprocess`, and the test suite has a `windows-latest` CI job, run on demand and not on every change (a real signed-in CLI smoke on Windows is best-effort; see the Phase 31 findings doc).
 
 <a id="controls"></a>
 ## Arbiter controls (any watcher mode)
@@ -142,7 +142,7 @@ Briefs land in `docs/escalations/<phase>_<type>_r<N>_<event>-a<attempt>.md` (uni
 <a id="gatekeeper"></a>
 ## Gatekeeper pre-checks (opt-in, 3.2)
 
-A deterministic **gate** between the lead's `SUBMIT_FOR_REVIEW` and the reviewer's turn. No model is involved: it runs the project's test command and two checks, then either **passes** — a short report is attached to the lead's round so the reviewer's turn starts with the facts (tests already ran, scope already checked) — or **bounces** — the turn goes straight back to the lead with the failing output, and no reviewer turn (model tokens, minutes, one of the ten rounds' worth of attention) is spent on a submission that doesn't build.
+A deterministic **gate** between the lead's `SUBMIT_FOR_REVIEW` and the reviewer's turn. No model is involved: it runs the project's test command and two checks, then either **passes** — a short report is attached to the lead's round so the reviewer's turn starts with the facts (tests already ran, scope already checked) — or **bounces** — the turn goes straight back to the lead with the failing output, and no reviewer turn (model tokens, minutes, attention) is spent on a submission that doesn't build.
 
 ```yaml
 # tagteam.yaml
@@ -191,7 +191,7 @@ Without a watcher (manual backend) the gate does not fire on its own — `tagtea
 
 <a id="one-run"></a>**The one-run rule.** A review round should cost **one** full-suite run, and it is the one on the record: with `on_submit` on, the gate's run — the lead's pre-flight is `gate check --skip-tests` and the lead does not run the suite separately (`gate check` without `--skip-tests` still works and says `note: on_submit is on — the submit will run the suite again`; that opt-in double run is the only sanctioned exception); with the gate off or not `on` for the type, the lead runs the suite once and cites `full suite: N passed, M skipped @ <sha>` in the submission. The reviewer takes the gate entry (which names the checked commit) or the cited result as fact and spot-checks at most the test files the diff touches — the handoff SKILL says so on both sides. A BOUNCE spends that submission's run; the re-submission gets one new one.
 
-Full test output beyond the entry's tail: `.tagteam/gates/<phase>_<type>_r<N>_gate_<ts>_a<attempt>.log`. The cockpit shows a **gate** chip in the Now strip (`gate ✓ r3` / `gate ↩ r3`) and gate entries in the Feed; a bounce is the lead's problem, not yours — Needs-you is unchanged.
+Full test output beyond the entry's tail: `.tagteam/gates/<phase>_<type>_r<N>_gate_<ts>_a<attempt>.log`. The cockpit shows each run as a chip in the checks strip (select it to read its log) and the gate's entries under **History**; a bounce is the lead's problem, not yours — Needs-you is unchanged.
 
 <a id="panels"></a>
 ## Reviewer panels (opt-in, 3.3)
@@ -219,7 +219,7 @@ Each lens is one fresh reviewer process (`claude -p` / `codex exec`, the reviewe
 | all APPROVE | some | **fallback** — no decision; the ordinary reviewer turn is dispatched (never a partial approval) |
 | — | all | **fallback** + WARN |
 
-Precedence `NEED_HUMAN > ESCALATE > REQUEST_CHANGES > APPROVE`; ties in configured lens order. The merged entry is an **ordinary reviewer entry** written through the same call a human's `tagteam cycle add` uses (`updated_by: "<Reviewer> panel"`, plus `panel_event` / `panel_id` / `panel_lenses` / `panel_interjections` keys for recovery), so the SKILL banner, stale-round auto-escalation, the briefer, `verify_transition` and the cockpit feed need nothing new:
+Precedence `NEED_HUMAN > ESCALATE > REQUEST_CHANGES > APPROVE`; ties in configured lens order. The merged entry is an **ordinary reviewer entry** written through the same call a human's `tagteam cycle add` uses (`updated_by: "<Reviewer> panel"`, plus `panel_event` / `panel_id` / `panel_lenses` / `panel_interjections` keys for recovery), so the SKILL banner, stale-round auto-escalation, the briefer, `verify_transition` and the cockpit need nothing new:
 
 ```
 PANEL: REQUEST_CHANGES — correctness: APPROVE | scope: REQUEST_CHANGES (1 blocker) | verification: REQUEST_CHANGES (1 major)
@@ -278,8 +278,22 @@ Creation copies `tagteam.yaml` verbatim (when the branch does not carry it), add
 
 Out of scope, deliberately: two phases inside one project root, auto-merge, a scheduler that starts worktrees itself. The hub is the cross-project view.
 
+<a id="measuring"></a>
+## Measuring: usage, context, report, bench
+
+These only read, except `bench run --yes`, which spends tokens. None of them needs the cockpit.
+
+- **`tagteam usage [--by role|cycle|model|kind] [--json]`**: tokens for the turns tagteam ran itself (headless turns, panel lenses, briefs, lead chats). Agents working in their own terminals write no rows here. The text output has no dollar figures.
+- **`tagteam context [--all [N]] [--skills] [--json]`**: each agent's current session, read from the agent's own log (Claude Code and Codex). This one does cover terminals: context size, tokens by model, Codex limits, skills and subagents used. Only numbers and names are read out, never the conversation. What a log does not say is shown as unknown.
+- **`tagteam report --phase P [--json]`**: what a phase took. Rounds, change requests, gate bounces and minutes, elapsed time per role, and how many turns have recorded tokens.
+- **`tagteam brief --list`** and **`tagteam gate list`** show every brief and every gate attempt.
+- **`tagteam bench select|run|table`** replays recorded reviewer rounds with other models or efforts and compares the verdicts. `run` is a dry run until you add `--yes`; each pair then costs about one reviewer turn. It uses your project's own `docs/checklists/<type>_review.md` if there is one, and the package's otherwise.
+
 <a id="cockpit"></a>
 ## The Cockpit
+
+> [!WARNING]
+> **Experimental and in progress.** The cockpit works and is used in tagteam's own development, but its layout and behavior change between releases. The terminal workflow (`tagteam quickstart`) is the recommended path. The only JSON fields promised to stay are the ones listed in [the read API](read-api.md).
 
 The browser surface for one project, built around the arbiter's actual job — *how do I begin?*, *let me tell the lead something*, *does anything need me?*, then *is it healthy and what is it doing?* — over the data the headless engine, controls and briefer record:
 
@@ -293,44 +307,60 @@ tagteam serve --theme saloon                     # the legacy dashboard (identic
 
 **One server per port.** Two Tagteam servers can never share a port number on the machine, whatever their bind host or start order: `serve` and `hub` claim a project-independent lease (`~/.tagteam/ports/<port>.json`, pid + creation identity) before binding and release it on shutdown; the second one refuses with `port 8080 is held by tagteam cockpit for <project> (pid N) — use --port 8081` and exits 2. A stale lease (dead pid, or a definitively different process identity) is replaced; a live-but-unverifiable holder keeps it. For anything else on the port the real bind decides (`EADDRINUSE` → refuse) and a pre-bind connect probe catches the loopback-vs-wildcard shadow with `port 8080 is in use on 127.0.0.1 — use --port 8081`; the residual probe→bind race applies to non-Tagteam processes only.
 
-**Launchpad.** When nothing is in progress the *Needs you* zone shows a **Start** card built from one *launch intent* (also what the hub row and the copy-command use), computed from the recorded state, the canonical cycle status and `docs/roadmap.md`:
+**The page, top to bottom:**
 
-| observed | intent |
+- **The turn bar**: one sentence that says who has the ball, such as *Codex is reviewing · round 2 · 1m02s*, *Waiting on codex: the watcher is off, nothing will start its turn*, or that a turn has stalled. It is worked out once, on the server, and `tagteam watch status` prints the same sentence. Above it are the project (you can serve the wrong one), the phase, **Pause**, and the connection: **Live** (SSE), polling, or disconnected.
+- **The watcher drawer** opens from the turn bar: whether a watcher is running (mode, pid), when it last looked, whether turns are paused, and what it did. Routine lines are behind *show everything*. It has **Start** and **Stop** for the watcher. Start uses headless mode when both agents are set up for it, and otherwise a watcher that only notifies; it never opens terminals. When this page cannot run the agents itself, the drawer says why.
+- **The jobs strip** (Phase 72) is there only while a background job is running or finished in the last 24 hours. A chip opens its result: failing checks with links, the end of the log, and what was delivered. A running job has **Cancel**; a lost one has **Clear**.
+- **Needs you**: one card per thing only you can do. An escalation with its brief and **Approve / Request changes**, a question with **Answer**, paused turns with **Resume**, a failed brief, a process that disappeared, or a turn waiting while the watcher is off. It is red only when one of those is there. Otherwise it is one quiet line, which also says how many phases are ready.
+- **Since you last looked** (Phase 94): which decisions, questions and escalations the reviewer recorded, in any phase, since you last pressed **Got it**. Your own rulings and answers are not news, but they change how a question reads ("answered", "ruled on", or neither when the records do not say). Only **Got it** clears the line, and only what it showed. While **Details** is open the list stays as it is, and later entries wait behind a *newer* button. It lists 20 phases at a time. Your place is the last seen line of each cycle's rounds file, kept in this browser for this address. A record that cannot be read is said to be unreadable and stays unseen. A rounds file replaced by an older copy of itself (another branch checked out) shows nothing until it grows past that line. `GET /api/since` only reads and creates no database.
+- **The checks strip**: this cycle's pre-checks and review panels, one chip per run. A chip opens that run's log. They are not the reviewer's work, so they are not in the reviewer's lane.
+- **The lead lane** (left): the lead's turns and your chat with it, each as one block with its live output, like a terminal. The newest is open and earlier ones of the cycle fold to one line. The lane follows new output, and holds your place when you scroll back. The message box is at the foot. More in [talking to the lead](#lead).
+- **The reviewer lane** (right, Phase 92): one card per round of the current cycle, built from the recorded cycle, so a review made in a terminal shows as well. Each card has the decision, who made it and when, the gate result, the full text, and links to the submission and the gate entry. The turn's log is folded inside. This lane follows a log only after you scroll to its end. A decision that arrives while you are reading waits behind a *New decision* button. What cannot be read is said to be missing, never shown as "no review".
+- Both lanes show the current cycle; **Show last session** brings back earlier ones. A block keeps its newest 2,000 lines and gives the path of the whole log. On a narrow window the lanes stack, lead first.
+
+**The tabs, below the lanes:**
+
+| tab | what is in it |
 |---|---|
-| no state / no cycle / an aborted cycle | the first **ready** roadmap phase (dependencies met, topological order — Phase 69), or the one chosen on the Roadmap tab → `/tagteam:handoff start <phase>` |
-| current plan cycle approved | **same phase**, implementation → `/tagteam:handoff start <phase> impl` |
-| current impl cycle approved | the first ready phase, or the chosen one (the approved phase is *in progress — awaiting merge* until the roadmap marks it done) |
-| a cycle in progress / escalated / needs-human / paused | no Start (the card is absent; the reason is in the strip) |
-| roadmap exhausted / not set up | the reason (`no actionable phase in docs/roadmap.md` / `run tagteam quickstart`), no button |
+| **Now** | notes for the next turn (`tagteam interject`), and *all activity*: every recorded turn, newest first |
+| **Roadmap** | the phases in four groups, and every **Start** button (below) |
+| **Rules** | what governs this project's runs. **Enforced**: the stop order, gate, panel, briefer, re-send and auto-escalation, each read through the engine's own resolver, so an invalid block reads OFF with the reason. **Advisory**: the standing notes. You can edit the stop order, the notes and the safe `tagteam.yaml` settings; an edit to the file shows its diff first |
+| **History** | the rounds, newest first, and the scope diff of the current submission |
+| **Usage** | each agent's own sessions, as `tagteam context` reads them. Below that, only the turns the watcher or this page ran: tokens per round, totals by role, cycle and process, and the subscription window |
 
-"Actionable" means the roadmap status is not terminal — `Complete` / `✅ Complete …` / `Absorbed` / `Deferred` / `Superseded` are terminal (normalized; `tagteam roadmap queue` uses the same rule). **Start headless** is offered only when the two-role headless configuration validates (`HeadlessEngine.validate()`); it is one server-side, idempotent operation: ensure the watcher (`tagteam watch --mode headless --pidfile`, detached; started only when none runs; reported as *not started* if it exits within 5 s or never writes its pidfile), then send the intent's command as the first message of a Lead conversation. A double-click, a retry after a lost response, or concurrent clicks produce one watcher and one message — the claim is persisted (`launches` table, keyed on the intent + the observed state), side effects run outside the lock, and an orphaned claim (the launching server died) is reconciled from its persisted references and retried without duplication. **Launch terminals** runs `tagteam session start` (three tabs/panes, agents launched) and shows the command to paste into the Lead; on the manual backend it prints the three commands. The watcher chip gains **Start** (headless when it validates, else notify) and **Stop** (identity-checked, pidfile'd watchers only).
+<p align="center"><img src="media/screenshots/cockpit-lead.png" alt="An idle project with the Roadmap tab open: the lead lane shows a finished chat about the roadmap order and the message box, the reviewer lane says No reviews yet, and below them the CSV Export phase is listed as ready with Start, Copy command and the command /tagteam:handoff start csv-export" width="100%"></p>
 
-- **Now** strip (one column, attention order, the arbiter's words — UX pass 2026-08-17) — the **project** first (bold; the tab title too — you can serve the wrong one) with the version, then the phase (`lead-gen-rebuild — implementation, round 2 — approved`), **who is working** (`Codex is working · review, round 2 · 1m12s`) or **who we are waiting on** (`waiting on Codex · 5h30m`; `idle · last: Claude's turn — done, 3m ago`), the **watcher: on / off** with its one action (**Start** / **Stop**), paused turns, pre-checks, notes waiting, and the connection mode (**Live** via SSE / **Polling** fallback / Disconnected). The engine's names (in-flight marker, owed turn, headless, dispatch, slot) stay in tooltips and the confirm modal.
-- **Jobs strip** (Phase 72) — a slim row under the turn bar, present only while a background job is running or finished in the last 24 h (`GET /api/jobs`, file-only). Each chip reads like `ci-watch · PR #59 · running 3m` / `✓ green` / `✗ failed` / `runner lost`. Selecting a chip opens the job's result below the chip: the failing checks with links, the log tail, and what was delivered. A running or lost job has **Cancel** (or **Clear**, for a lost one), confirmed with `tagteam job cancel <id>` through `POST /api/jobs/cancel`. The strip never says anything about whose turn it is. The SSE signature moves with every job write. A runner killed outright leaves no file trace, so its `lost` state appears on the page's next refresh (the 30 s safety net at the latest).
-- **Needs you** — a full-width banner: one card per thing only the human can do — an escalation with its brief and **Approve / Request changes**, a question with **Answer**, paused turns with **Resume**, a missing/failed brief with **Generate brief**, a process that disappeared mid-turn, a turn waiting while the watcher is off (with **Start the watcher**, immediately, not after a delay). Red — and counted in the badge — only for those; the **Start** card is an invitation and does not count. Nothing needing you is one quiet line ("Codex is working — review, round 2"). Clicking **Start** answers within one refresh: the card is replaced by the Cycle region's *starting* state (below) while the lead runs the first command; if that turn fails, the card is back with the failure under it in plain words.
-- **Lanes** (3.8 — Phase 45) — one pane per agent, side by side in the order the loop runs: **`<lead> — lead`** on the left, the turn token, **`<reviewer> — reviewer`** on the right. Each lane has a header (name — role, the state in plain words: `working · review, round 2 · 1m12s` / `its turn — the watcher will start it` / `waiting` / `waiting on you`; it pulses while its agent works) and a **timeline in time order, newest at the foot**, keyed and patched, never rebuilt. The **lead lane is the chat** — your messages and the lead's replies (streamed lines kept under a disclosure), the conversation picker and **New** in the header, the composer at the foot — **merged in time with the lead's cycle turns** as compact cards (`implementation turn · round 1 — done · 4m00s [log]`, streaming while it runs). The **reviewer lane** holds each round's `pre-check · round N — passed / bounced`, then `review · round N — working` streaming in place, then its **verdict word** from the round (`approved · changes requested · escalated · question for you`, `what it said` opens the round text) and review-lens cards for panels. Nothing of one agent appears in the other's lane; the arbiter's things (briefs, starts, lost turns) stay in Needs you. The lanes block sizes itself to the space below the Needs-you banner (min 360 px) so the composer and both streams share the first viewport — the timelines scroll inside their lane, the tabs sit below the fold; below 1000 px the lanes stack, lead first. The Phase 43 flat list of every turn (newest first, running first, streaming) survives as the **all activity** disclosure on the Rounds tab. Read model unchanged: `GET /api/activity` (role, kind, round, status, stem, ref) + `GET /api/rounds` (verdicts) + `GET /api/lead/<id>` (messages), the turn-log SSE (`/api/activity/log/<stem>/events`) for the streams.
-- **Reviewer lane** (Phase 92): since then the right lane is one card per round, built from the recorded cycle and not from the processes tagteam ran, so a review made in a terminal shows as well. Each card has the decision, author, time, gate result and full text; the turn's log is folded inside it. What cannot be read is said to be missing, never shown as "no review".
-- **Since you last looked** (Phase 94): the line between Needs you and the lanes. It says which decisions, questions and escalations the reviewer recorded in any phase since **Got it** was last pressed; your own rulings and answers are not news, but they change how the question reads ("answered", "ruled on", or neither when the records do not say). Nothing else clears it: a page left open proves nothing about who is looking. While **Details** is open the list stays as it is, and later entries wait behind a *2 newer* button. It lists 20 phases at a time; the next ones follow after **Got it**. A record that cannot be read is said to be unreadable and stays unseen. The place is the last seen line of each cycle's rounds file, kept in the browser, so another browser or port has its own, and a rounds file replaced by an older copy of itself (another branch checked out) shows nothing until it grows past that line. `GET /api/since` only reads: it creates no database.
-- **Watch** tabs — **Rounds** (what each side said, newest first: entries, rulings, notes, briefs; plus the *all activity* disclosure), **Diff** (scope-diff of the current submission, per file, capped), **Usage** (at the top, Phase 82: each agent's own sessions as `tagteam context` reads them, with context size, tokens, models, limits, skills and subagents; below that, only the turns the watcher or the page ran: round-over-round churn per role — no threshold line, since auto-escalation is a count of consecutive stale rounds and not a round number — burn by role / cycle / process, and the Claude subscription-window signal), **Notes** (interjections: queue one, retire one), **Rules** (Phase 71: what governs this project's runs, in two groups kept apart. **Enforced**: the standing stop order plus the gate, panel, briefer, re-send and auto-escalation. Each row is read through the resolver the engine itself uses, so an invalid block reads OFF with the reason; each row says when it applies, and never shows the gate's test command. **Advisory**: the standing notes. The stop order and the notes can be edited from preset choices or a free-text box, for the project or for this run. The editor always shows the *saved* value of the scope being edited, beside the effective one. `tagteam.yaml` rows are read-only for now; they name the key to change (Phase 71b). The tab reads `GET /api/rules` and writes through `POST /api/orders` (`tagteam orders …`).)
+<p align="center"><img src="media/screenshots/cockpit-usage.png" alt="The Usage tab: the subscription window, a chart of tokens per round in which the reviewer's fall from round 1 to round 3, and tables of turns and tokens by role, by cycle and by process" width="100%"></p>
 
-<p align="center"><img src="media/screenshots/cockpit-usage.png" alt="Cockpit Usage tab: round-over-round token churn for the current cycle, burn by role, and the subscription-window signal" width="100%"></p>
+**Starting a phase from the Roadmap tab.** The groups are **In progress**, **Up next: ready**, **Up next: blocked** (with what each waits for) and **Done**. A phase completed in the current run shows as done even while its roadmap line still says otherwise. Problems in the roadmap are listed at the top, and then nothing can be started.
 
-The Now strip's watcher chip is project-bound: with `serve.theme: cockpit` in `tagteam.yaml` (or `tagteam watch --pidfile`) the watcher keeps an identity-checked `.tagteam/watcher.json` for its lifetime; otherwise the cockpit finds the watcher by process scan (cwd = the project) and the in-flight turn's runner identity. A bare `tagteam watch` writes nothing new.
+| recorded state | what can be started |
+|---|---|
+| no cycle yet, or an aborted one | any ready phase: `/tagteam:handoff start <phase>` |
+| the plan is approved | **Start implementation** of that same phase, and nothing else |
+| the implementation is approved | any ready phase. The approved one stays *in progress, awaiting merge* until the roadmap marks it done |
+| a cycle is running, escalated, asking or paused | nothing |
 
-Every button is the CLI command with the same effect (`tagteam pause`, `resume`, `interject`, `cancel-turn`, `brief --generate`, `rule …`, `orders …`, `job cancel …`) — final actions confirm by showing the exact CLI line the server will run, and every action reports the CLI's own message. Recorded as `by = web:<user>`. Set `serve: {theme: cockpit}` in `tagteam.yaml` to make it the default for a project.
+**Start** needs both agents to be set up for headless turns; otherwise the page offers the command to copy. It turns the watcher on if it is off (`tagteam watch --mode headless --pidfile`), then sends the command as the first message of a chat with the lead. Only one start runs at a time, and the server refuses a second one. A double click, a retry after a lost answer, or two people clicking gives one watcher and one message: the claim is stored (`launches` table), and a claim whose server died is picked up again without doing the work twice. If the start fails, the phase's row says so. To work in terminals instead, run `tagteam session start`; the cockpit still shows the records.
+
+**Which watcher the page means.** With `serve.theme: cockpit` in `tagteam.yaml`, or `tagteam watch --pidfile`, the watcher keeps an identity-checked `.tagteam/watcher.json` while it runs. Otherwise the cockpit finds it by looking for a watcher process in this project. Every watcher also records what it did and when it last looked in `.tagteam/watcher-events.jsonl` and `.tagteam/watcher-beat.json`, if the project has a `.tagteam/` folder.
+
+Every button is the CLI command with the same effect (`tagteam pause`, `resume`, `interject`, `cancel-turn`, `brief --generate`, `rule …`, `orders …`, `job cancel …`) — final actions confirm by showing the exact CLI line the server will run, and every action reports the CLI's own message. Recorded as `by = web:<user>`.
 
 **Security note.** Cockpit mode binds **127.0.0.1** by default; a per-run token is embedded in the page and required as `X-Tagteam-Token` on every POST (`Origin`/`Referer` must match the server; no `*` CORS). That stops cross-site POSTs and non-browser clients that have not read the page — it is not remote-access authentication. `--host 0.0.0.0` deliberately exposes the server on the network; the page token is then the only guard, so do that only on a network you trust.
 
 <a id="lead"></a>
 ## Talking to the lead
 
-The **lead lane** (until 3.8 the *Lead* tab) is your conversation with the lead agent, from the cockpit — brainstorm, plan, say `/tagteam:handoff start <phase>`, and after implementation give feedback or close the phase — the same lead, in the same project directory, with the same permissions and the same handoff skill as the terminal session; only where you type differs.
+The **lead lane** is your conversation with the lead agent, from the cockpit — brainstorm, plan, say `/tagteam:handoff start <phase>`, and after implementation give feedback or close the phase — the same lead, in the same project directory, with the same permissions and the same handoff skill as the terminal session; only where you type differs.
 
 - **One message = one turn** of the lead's own CLI through the Phase 31 adapters (`agents.lead.headless` provider / executable / validated `args`, the same least-privilege defaults as a headless cycle turn), in the project cwd, message on stdin, streamed live to the panel and to `.tagteam/conversations/<id>/<n>.events.jsonl` + `<n>.log`; the human-readable record is `.tagteam/conversations/<id>/transcript.md`, indexed in the DB (`conversations`, `conversation_turns`).
 - **Continuity.** Claude: the first turn passes `--session-id`, later turns `--resume` (the engine sets these; they are reserved for user `args`). Codex: `codex exec … resume <thread_id>` when the installed CLI supports it (probed once, before spawning; parent options stay before the subcommand); otherwise the budgeted transcript tail is replayed on stdin and the panel says so ("continuity: transcript replay"). A resume that fails at runtime is a failed turn with its log — never auto-replayed.
-- **Never on top of the loop.** Every spawner (headless cycle turns, the briefer, conversation turns) claims the project's single turn slot atomically under the writer lock; a conversation turn holds it as `kind: conversation`, so the watcher does not dispatch the lead's cycle turn until it ends (it retries once the slot frees), and `cancel-turn` / `tail` / the working chip work unchanged. While the lead is on its cycle turn, **Send is refused** ("Claude is working on its turn (round N) — watch it above, wait, or leave a note for the next turn"; the link focuses the running row in the Cycle region); chatting is allowed while turns are paused.
-- **Nothing collapses (3.7).** The lines streamed while the lead replies are kept: a re-render mid-turn refills the live box, and a finished turn keeps them under a collapsed **activity (N lines)** disclosure beneath the reply (or the failure). The same turn is a row in the *all activity* list; the two read one shared stream.
-- **Where the chat lives (3.8).** The chat is the **lead lane** — the left pane of the cockpit — with the lead's cycle turns as cards between your messages, so "what is my lead doing" has one home; the reviewer's work is in the right pane. While the lead is on its cycle turn the composer's line reads "claude is working on its turn (round N) — streaming above · watch it"; while the reviewer works, "codex is working on its review — streaming in the reviewer lane". Recovery of a stale slot is definitive-only: dead owner pid, or a recorded identity that no longer matches — an unverifiable owner stays busy and `tagteam cancel-turn` remains the human's tool.
+- **Never on top of the loop.** Every spawner (headless cycle turns, the briefer, conversation turns) claims the project's single turn slot atomically under the writer lock; a conversation turn holds it as `kind: conversation`, so the watcher does not dispatch the lead's cycle turn until it ends (it retries once the slot frees), and `cancel-turn` / `tail` / the working chip work unchanged. While the lead is on its cycle turn, **Send is refused** (the line above the message box says who is working, with links to watch it or leave a note); chatting is allowed while turns are paused.
+- **Sending.** Enter sends and Shift+Enter adds a line. Your text stays in the box until the message is accepted. A send that got no answer is reported and never repeated by itself.
+- **What you see.** Each message is a block that opens with `you ▸ …`, then the live output, then the reply. The newest block is open; earlier ones fold and keep their reply and their log. The lead's cycle turns are blocks in the same lane, so "what is my lead doing" has one home.
+- **A stuck slot.** The page offers to cancel a turn as lost only when its owner is certainly gone (the process is dead, or its recorded identity no longer matches). An owner that cannot be checked counts as busy, and `tagteam cancel-turn` is there for you to use.
 - **Turn lifecycle.** `running → ok | failed | cancelled`; a failed conversation turn keeps its log, releases the slot, and never writes the watcher's pause marker. On server start (and `tagteam lead --list`) a `running` row whose owner process is gone is marked failed (orphaned), so Send is never permanently busy.
 - **Untrusted content.** The lead's replies, tool summaries and errors are rendered as text nodes only — a reply containing HTML or script shows as text. Conversation ids are server-generated and validated before any file access; messages are capped at 32 KB.
 - **Accounting.** Every conversation turn writes a `usage` row with `kind = conversation`; `tagteam usage` shows them alongside cycle turns.
@@ -339,12 +369,19 @@ The **lead lane** (until 3.8 the *Lead* tab) is your conversation with the lead 
 <a id="hub"></a>
 ## The Hub (all your projects)
 
+> [!WARNING]
+> **Experimental and in progress.** The hub shows the same projects the terminal commands do, but its layout and behavior change between releases. The terminal workflow (`tagteam quickstart`) is the recommended path. The only JSON fields promised to stay are the ones listed in [the read API](read-api.md).
+
 ```bash
 tagteam hub                     # http://localhost:8090 — every registered project, ranked by what needs you
 tagteam hub --list [--json]     # the same triage as text
 ```
 
-One surface over every project `tagteam setup` registered (`~/.tagteam/projects.json`), ranked by intent: **Needs you** (escalations, questions, paused-after-failure — one **Open** per row), **Waiting** (turns owed to agents, oldest first; **stale** when nothing is dispatching, **abandoned?** past a day — with the CLI to run), **Quiet** (done / idle, collapsed to a count). Every row carries the project's launch intent; a row with a next step shows **Start →** (plan / implementation) linking to that project's cockpit Roadmap tab — the hub itself launches nothing. The strip shows how many are live, burn across projects (24 h / 7 d) and the shared subscription window (newest signal per provider/kind across *every* registered project — the subscription is one pool, so hidden projects count too; burn totals are for the visible projects only). **Open** takes you into that project's cockpit, mounted by the hub at `/p/<id>/` — same token, same loopback default — so ruling, pausing or interjecting anywhere is two clicks away.
+One surface over every project `tagteam setup` registered (`~/.tagteam/projects.json`), ranked by intent: **Needs you** (escalations, questions, paused-after-failure — one **Open** per row), **Waiting** (turns owed to agents, oldest first; **stale** when nothing is dispatching, **abandoned?** past a day — with the CLI to run), **Quiet** (done / idle, collapsed to a count). Every row carries the project's launch intent; a row with a next step shows **Start →** (plan / implementation) linking to that project's cockpit Roadmap tab — the hub itself launches nothing. 
+
+<p align="center"><img src="media/screenshots/hub.png" alt="The hub with four demo projects: demo-api under Needs you, escalated in round 3 with a brief ready; demo-web under Waiting, with the reviewer's turn in flight; and demo-docs and demo-idle under Quiet, the last one with a Start plan button" width="100%"></p>
+
+The strip shows how many are live, burn across projects (24 h / 7 d) and the shared subscription window (newest signal per provider/kind across *every* registered project — the subscription is one pool, so hidden projects count too; burn totals are for the visible projects only). **Open** takes you into that project's cockpit, mounted by the hub at `/p/<id>/` — same token, same loopback default — so ruling, pausing or interjecting anywhere is two clicks away.
 
 The hub is read-only: it never migrates a project database (`mode=ro`), never rewrites the registry (`tagteam registry list` / `tagteam registry unregister PATH` are the only registry commands, and only `unregister` writes). Missing dirs, scratch paths and dirs without `tagteam.yaml` are hidden by default (`--all` / "show hidden"). `tagteam hub --registry PATH` reads a different registry file the same way (used by the screenshot seed in `docs/media/`).
 
@@ -360,6 +397,30 @@ tagteam serve --theme saloon --dir ~/projects/myproject     # legacy Saloon
 ```
 
 `tagteam tui` is an optional Textual terminal UI over the same state (`pip install 'tagteam[tui]'`).
+
+<a id="setup"></a>
+## Setup, plugin and upgrades
+
+**The plugin.** The handoff contract that Claude follows can be installed once, as a Claude Code plugin, instead of being copied into every project:
+
+```text
+/plugin marketplace add jblacketter/tagteam
+/plugin install tagteam@tagteam
+```
+
+- The command is then `/tagteam:handoff`. A project without the plugin carries its own copy in `.claude/skills/handoff/`, where the same command is `/handoff`. Codex, or any agent with a shell, reads it with `tagteam contract`.
+- A `SessionStart` hook prints the current cycle when you open a tagteam project. It is silent elsewhere and never fails a session start.
+- The plugin also carries [the helper kit](#controls).
+- With the plugin on, `setup` and `upgrade` remove a project's own copy, but only when it is byte for byte one that tagteam shipped. A changed copy, or extra files beside it, are kept and reported. `tagteam setup --no-plugin` writes the copy anyway. Headless turns take the contract from the package either way.
+
+**What setup and upgrade do to your files.** `tagteam setup` works on one project and `tagteam upgrade` on every project you have set up. Neither overwrites your work:
+
+- A file that is provably tagteam's (recorded in the committed `tagteam-manifest.json`, or an exact copy of what an earlier release wrote) is refreshed.
+- Anything else is kept, and reported with the exact `tagteam setup DIR --accept PATH` line that would overwrite it. That needs the file to be tracked and clean in git, so `git checkout -- PATH` can undo it; `--force` lifts only that check.
+- `--preview` writes nothing. A second run changes nothing. Symlinks and special files are refused.
+- `templates/*.md` and `docs/checklists/*.md` are retired: setup no longer creates them, and removes the copies it can prove it wrote. A copy you edited is kept. The workflow does not read a project's copy, with one exception: `tagteam bench` prefers a project's own review checklist.
+
+The full rules are in [Workflows](workflows.md#framework-files-and-upgrades). `tagteam doctor` reports on a project without changing it: old workflow text, missing agent programs, and another tagteam in the project's own `.venv`. An older project can be moved to `tagteam.yaml` with `tagteam migrate`.
 
 <a id="files"></a>
 ## Files tagteam writes (and where)
@@ -377,13 +438,17 @@ tagteam serve --theme saloon --dir ~/projects/myproject     # legacy Saloon
 | `.tagteam/panels/lenses/<lens>.md` | you (optional) | per-project override of a built-in lens brief |
 | `.tagteam/turns/<phase>_<type>_r<N>_<role>_<ts>.log` / `.events.jsonl` | headless watcher | one headless turn's human-readable log and raw event stream |
 | `.tagteam/headless-paused.json` | headless watcher, `tagteam pause` | the hold marker (reason, log path); delete or `tagteam resume` to continue |
+| `.tagteam/watcher-events.jsonl` (+ `.1`), `.tagteam/watcher-beat.json` | every watcher, if `.tagteam/` exists | what the watcher did (`tagteam watch log`; bounded) and when it last looked |
 | `.tagteam/watcher.json` | `tagteam watch --pidfile` / `serve.theme: cockpit` / the cockpit's Start | identity-checked watcher pidfile for the cockpit's liveness chip and Stop button |
 | `.tagteam/jobs/<id>/job.json`, `log.txt`, `runner.lock`, `job.lock`, `cancel`, `runner.out` | `tagteam job start` / the detached runner / `job cancel` | one background job: its record, one log line per poll, the runner's lifetime lock, the write lock, the cancel marker and the runner's own output |
 | `.tagteam/conversations/<id>/transcript.md`, `<n>.log`, `<n>.events.jsonl` | the Lead panel / `tagteam lead` | one lead conversation: the human-readable transcript and each turn's log + raw event stream |
 | `~/.tagteam/ports/<port>.json` | `tagteam serve` / `tagteam hub` | the port lease (pid + identity) that keeps two Tagteam servers off one port; removed on shutdown |
 | `.tagteam/legacy/` | `tagteam migrate --to-step-b` | cycle files moved out of `docs/handoffs/` on Step B activation; still read by the CLI, cockpit and hub |
 | `docs/escalations/<phase>_<type>_r<N>_<event>-a<attempt>.md` (+ `_latest.md`) | the briefer | decision briefs, one per escalation event and attempt |
-| `docs/roadmap.md`, `docs/decision_log.md`, `docs/checklists/`, `templates/`, `.claude/skills/handoff/SKILL.md` | `tagteam setup` / `tagteam upgrade` | the framework files (created once; skill/templates/checklists refreshed on upgrade) |
+| `docs/roadmap.md`, `docs/decision_log.md`, `AGENTS.md`, `CLAUDE.md` | `tagteam setup` | written once if absent, and yours from then on |
+| `docs/workflows.md`, and `.claude/skills/handoff/SKILL.md` without the plugin | `tagteam setup` / `tagteam upgrade` | the framework files, refreshed while they are provably tagteam's |
+| `tagteam-manifest.json` | `tagteam setup` / `tagteam upgrade` | what tagteam last wrote (path, hash, version); commit it |
+| `tagteam-orders.json` | `tagteam orders` | the project's standing orders; commit it |
 | `~/.tagteam/projects.json` | `tagteam setup` (register), `tagteam upgrade` (prune), `tagteam registry unregister` | the registry of set-up projects the hub and `upgrade` read |
 | `~/.tagteam/worktrees.json` | `tagteam roadmap worktree` (create/remove) | phase-worktree metadata: path, parent, phase, branch, target (integration branch), base sha, created_at |
 
@@ -404,6 +469,5 @@ these checks do not prevent arbitrary edits by an already-running agent.
 
 Framework readiness no longer requires Claude or its plugin. New AGENTS.md and
 CLAUDE.md pointers refer to installed docs/workflows.md and tagteam contract;
-existing instruction files are never edited. Customized artifact migration and
-extended capability diagnostics remain Phases 52 and 53. Wait for Phase 52 before
-using these changes to migrate downstream projects.
+existing instruction files are never edited. Run `tagteam doctor` after a swap: it
+lists project text that still names the old roles.

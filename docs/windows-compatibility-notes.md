@@ -1,5 +1,8 @@
 # Tagteam Windows Compatibility Notes
 
+> **Historical.** Written for tagteam 0.1.0 in April 2026 and kept as a record. Headless mode and Windows
+> notifications came later. For today's options see [Get started](../README.md#get-started).
+
 Date: 2026-04-01
 Prepared from a Windows validation pass against `tagteam 0.1.0` and an active consumer project (`botastrophic`).
 

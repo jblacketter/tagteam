@@ -1,158 +1,42 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" role="img" aria-label="tagteam — two AIs hand off the work, one human breaks the tie">
-  <title>tagteam</title>
-  <desc>A collaboration framework for structured AI-to-AI handoffs with human oversight.</desc>
-
-  <defs>
-    <!-- Background gradient: matches the Saloon dashboard palette -->
-    <linearGradient id="bgGrad" x1="0" y1="0" x2="0" y2="1">
-      <stop offset="0%"  stop-color="#0d131f"/>
-      <stop offset="55%" stop-color="#1a2236"/>
-      <stop offset="100%" stop-color="#263451"/>
-    </linearGradient>
-
-    <!-- Soft radial highlight behind the wordmark -->
-    <radialGradient id="glow" cx="50%" cy="55%" r="55%">
-      <stop offset="0%"  stop-color="#9fb8d8" stop-opacity="0.18"/>
-      <stop offset="60%" stop-color="#9fb8d8" stop-opacity="0.04"/>
-      <stop offset="100%" stop-color="#9fb8d8" stop-opacity="0"/>
-    </radialGradient>
-
-    <!-- Lead node (teal-green) -->
-    <radialGradient id="leadGrad" cx="35%" cy="35%" r="70%">
-      <stop offset="0%"  stop-color="#6fd9bb"/>
-      <stop offset="60%" stop-color="#3aaf8f"/>
-      <stop offset="100%" stop-color="#1f6e58"/>
-    </radialGradient>
-
-    <!-- Reviewer node (cool blue) -->
-    <radialGradient id="reviewerGrad" cx="35%" cy="35%" r="70%">
-      <stop offset="0%"  stop-color="#a8c8ff"/>
-      <stop offset="60%" stop-color="#6fa8ff"/>
-      <stop offset="100%" stop-color="#3a64a8"/>
-    </radialGradient>
-
-    <!-- Arbiter node (amber) -->
-    <radialGradient id="arbiterGrad" cx="35%" cy="35%" r="70%">
-      <stop offset="0%"  stop-color="#f3d99a"/>
-      <stop offset="60%" stop-color="#e8c170"/>
-      <stop offset="100%" stop-color="#a3863f"/>
-    </radialGradient>
-
-    <!-- Baton gradient running between Lead and Reviewer -->
-    <linearGradient id="batonGrad" x1="0" y1="0" x2="1" y2="0">
-      <stop offset="0%"  stop-color="#3aaf8f"/>
-      <stop offset="50%" stop-color="#9fb8d8"/>
-      <stop offset="100%" stop-color="#6fa8ff"/>
-    </linearGradient>
-
-    <!-- Subtle dot grid pattern -->
-    <pattern id="dots" x="0" y="0" width="28" height="28" patternUnits="userSpaceOnUse">
-      <circle cx="1.2" cy="1.2" r="1.2" fill="#9fb8d8" fill-opacity="0.06"/>
-    </pattern>
-
-    <!-- Soft drop-shadow for nodes -->
-    <filter id="nodeShadow" x="-50%" y="-50%" width="200%" height="200%">
-      <feGaussianBlur in="SourceAlpha" stdDeviation="6"/>
-      <feOffset dx="0" dy="4" result="offsetblur"/>
-      <feComponentTransfer><feFuncA type="linear" slope="0.5"/></feComponentTransfer>
-      <feMerge>
-        <feMergeNode/>
-        <feMergeNode in="SourceGraphic"/>
-      </feMerge>
-    </filter>
-  </defs>
-
-  <!-- Background -->
-  <rect width="1280" height="400" fill="url(#bgGrad)"/>
-  <rect width="1280" height="400" fill="url(#dots)"/>
-  <rect width="1280" height="400" fill="url(#glow)"/>
-
-  <!-- Thin top + bottom accent rules -->
-  <rect x="0" y="0" width="1280" height="1" fill="#9fb8d8" fill-opacity="0.25"/>
-  <rect x="0" y="399" width="1280" height="1" fill="#9fb8d8" fill-opacity="0.15"/>
-
-  <!-- ===== Handoff diagram (top half) ===== -->
-  <g transform="translate(0, 70)">
-    <!-- Connector / baton path between Lead and Reviewer -->
-    <line x1="500" y1="70" x2="780" y2="70"
-          stroke="url(#batonGrad)" stroke-width="3" stroke-linecap="round"/>
-
-    <!-- Baton ticks (motion marks) -->
-    <g stroke="#9fb8d8" stroke-opacity="0.55" stroke-width="2" stroke-linecap="round">
-      <line x1="560" y1="62" x2="572" y2="78"/>
-      <line x1="600" y1="62" x2="612" y2="78"/>
-      <line x1="640" y1="62" x2="652" y2="78"/>
-      <line x1="680" y1="62" x2="692" y2="78"/>
-      <line x1="720" y1="62" x2="732" y2="78"/>
-    </g>
-
-    <!-- Center "tag" pill (the moment of handoff) -->
-    <g transform="translate(640, 70)">
-      <rect x="-34" y="-15" width="68" height="30" rx="15" ry="15"
-            fill="#0d131f" stroke="#9fb8d8" stroke-width="1.5"/>
-      <text x="0" y="5" text-anchor="middle"
-            font-family="Georgia, 'Times New Roman', serif"
-            font-size="14" font-style="italic" fill="#e6eaf2"
-            letter-spacing="1.5">tag</text>
-    </g>
-
-    <!-- Lead node (left) -->
-    <g filter="url(#nodeShadow)">
-      <circle cx="500" cy="70" r="42" fill="url(#leadGrad)"/>
-      <circle cx="500" cy="70" r="42" fill="none" stroke="#e6eaf2" stroke-opacity="0.18" stroke-width="1"/>
-    </g>
-    <text x="500" y="76" text-anchor="middle"
-          font-family="Georgia, 'Times New Roman', serif"
-          font-size="20" font-weight="bold" fill="#0d131f"
-          letter-spacing="1">L</text>
-    <text x="500" y="145" text-anchor="middle"
-          font-family="Georgia, 'Times New Roman', serif"
-          font-size="14" fill="#8996a8" letter-spacing="2">LEAD</text>
-
-    <!-- Reviewer node (right) -->
-    <g filter="url(#nodeShadow)">
-      <circle cx="780" cy="70" r="42" fill="url(#reviewerGrad)"/>
-      <circle cx="780" cy="70" r="42" fill="none" stroke="#e6eaf2" stroke-opacity="0.18" stroke-width="1"/>
-    </g>
-    <text x="780" y="76" text-anchor="middle"
-          font-family="Georgia, 'Times New Roman', serif"
-          font-size="20" font-weight="bold" fill="#0d131f"
-          letter-spacing="1">R</text>
-    <text x="780" y="145" text-anchor="middle"
-          font-family="Georgia, 'Times New Roman', serif"
-          font-size="14" fill="#8996a8" letter-spacing="2">REVIEWER</text>
-
-    <!-- Arbiter (human) above the tag pill, dotted line down -->
-    <line x1="640" y1="20" x2="640" y2="50"
-          stroke="#e8c170" stroke-opacity="0.55"
-          stroke-width="1.5" stroke-dasharray="3 4"/>
-    <g filter="url(#nodeShadow)">
-      <circle cx="640" cy="0" r="22" fill="url(#arbiterGrad)"/>
-      <circle cx="640" cy="0" r="22" fill="none" stroke="#e6eaf2" stroke-opacity="0.18" stroke-width="1"/>
-    </g>
-    <!-- Tiny human glyph inside the arbiter node -->
-    <g fill="#0d131f">
-      <circle cx="640" cy="-6" r="4"/>
-      <path d="M 632 8 q 8 -10 16 0 v 4 h -16 z"/>
-    </g>
-    <text x="640" y="-32" text-anchor="middle"
-          font-family="Georgia, 'Times New Roman', serif"
-          font-size="12" fill="#8996a8" letter-spacing="2">ARBITER</text>
-  </g>
-
-  <!-- ===== Wordmark + tagline (bottom half) ===== -->
-  <g transform="translate(640, 290)">
-    <text x="0" y="0" text-anchor="middle"
-          font-family="Georgia, 'Times New Roman', serif"
-          font-size="76" font-weight="bold" fill="#e6eaf2"
-          letter-spacing="2">
-      tag<tspan fill="#9fb8d8">team</tspan>
-    </text>
-    <text x="0" y="42" text-anchor="middle"
-          font-family="Georgia, 'Times New Roman', serif"
-          font-size="18" font-style="italic" fill="#8996a8"
-          letter-spacing="3">
-      Two AIs hand off the work. One human breaks the tie.
-    </text>
-  </g>
-</svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 400" role="img" aria-label="tagteam: a lead agent and a reviewer agent pass the work back and forth until it is approved, and one human breaks the tie">
+<title>tagteam</title>
+<style>@keyframes l1{0%,2%{opacity:0}3.2%,95%{opacity:1}99%,100%{opacity:0}}@keyframes l2{0%,8%{opacity:0}9.2%,95%{opacity:1}99%,100%{opacity:0}}@keyframes r1{0%,23%{opacity:0}24.2%,95%{opacity:1}99%,100%{opacity:0}}@keyframes r2{0%,32%{opacity:0}33.2%,95%{opacity:1}99%,100%{opacity:0}}@keyframes l3{0%,49%{opacity:0}50.2%,95%{opacity:1}99%,100%{opacity:0}}@keyframes l4{0%,54%{opacity:0}55.2%,95%{opacity:1}99%,100%{opacity:0}}@keyframes r3{0%,69%{opacity:0}70.2%,95%{opacity:1}99%,100%{opacity:0}}@keyframes r4{0%,79%{opacity:0}80.2%,95%{opacity:1}99%,100%{opacity:0}}@keyframes fly{0%{opacity:0}13.4%{opacity:0;transform:translate(432px,196px) rotate(-43deg)}14%{opacity:1;transform:translate(432px,196px) rotate(-43deg)}15%{opacity:1;transform:translate(450px,180px) rotate(-41deg)}16%{opacity:1;transform:translate(497px,144px) rotate(-33deg)}17%{opacity:1;transform:translate(564px,111px) rotate(-19deg)}18%{opacity:1;transform:translate(640px,98px) rotate(-0deg)}19%{opacity:1;transform:translate(716px,111px) rotate(19deg)}20%{opacity:1;transform:translate(783px,144px) rotate(33deg)}21%{opacity:1;transform:translate(830px,180px) rotate(41deg)}22%{opacity:1;transform:translate(848px,196px) rotate(43deg)}22.6%{opacity:0;transform:translate(848px,196px) rotate(43deg)}39.4%{opacity:0;transform:translate(848px,196px) rotate(43deg)}40%{opacity:1;transform:translate(848px,196px) rotate(43deg)}41%{opacity:1;transform:translate(830px,180px) rotate(41deg)}42%{opacity:1;transform:translate(783px,144px) rotate(33deg)}43%{opacity:1;transform:translate(716px,111px) rotate(19deg)}44%{opacity:1;transform:translate(640px,98px) rotate(-0deg)}45%{opacity:1;transform:translate(564px,111px) rotate(-19deg)}46%{opacity:1;transform:translate(497px,144px) rotate(-33deg)}47%{opacity:1;transform:translate(450px,180px) rotate(-41deg)}48%{opacity:1;transform:translate(432px,196px) rotate(-43deg)}48.6%{opacity:0;transform:translate(432px,196px) rotate(-43deg)}59.4%{opacity:0;transform:translate(432px,196px) rotate(-43deg)}60%{opacity:1;transform:translate(432px,196px) rotate(-43deg)}61%{opacity:1;transform:translate(450px,180px) rotate(-41deg)}62%{opacity:1;transform:translate(497px,144px) rotate(-33deg)}63%{opacity:1;transform:translate(564px,111px) rotate(-19deg)}64%{opacity:1;transform:translate(640px,98px) rotate(-0deg)}65%{opacity:1;transform:translate(716px,111px) rotate(19deg)}66%{opacity:1;transform:translate(783px,144px) rotate(33deg)}67%{opacity:1;transform:translate(830px,180px) rotate(41deg)}68%{opacity:1;transform:translate(848px,196px) rotate(43deg)}68.6%{opacity:0;transform:translate(848px,196px) rotate(43deg)}100%{opacity:0}}@keyframes lead{0%,14%{stroke-opacity:1}20%,41%{stroke-opacity:.35}47%,60%{stroke-opacity:1}66%,94%{stroke-opacity:.35}100%{stroke-opacity:1}}@keyframes rev{0%,15%{stroke-opacity:.35}21%,40%{stroke-opacity:1}46%,61%{stroke-opacity:.35}67%,94%{stroke-opacity:1}100%{stroke-opacity:.35}}@media (prefers-reduced-motion:no-preference){.l1{animation:l1 15s linear infinite}.l2{animation:l2 15s linear infinite}.r1{animation:r1 15s linear infinite}.r2{animation:r2 15s linear infinite}.l3{animation:l3 15s linear infinite}.l4{animation:l4 15s linear infinite}.r3{animation:r3 15s linear infinite}.r4{animation:r4 15s linear infinite}.baton{animation:fly 15s linear infinite}.pl{animation:lead 15s linear infinite}.pr{animation:rev 15s linear infinite}}</style>
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#070b14"/><stop offset=".72" stop-color="#101a2e"/><stop offset="1" stop-color="#0a101d"/></linearGradient>
+<radialGradient id="gl"><stop offset="0" stop-color="#0fbcbf" stop-opacity=".30"/><stop offset="1" stop-color="#0fbcbf" stop-opacity="0"/></radialGradient>
+<radialGradient id="gr"><stop offset="0" stop-color="#a78bfa" stop-opacity=".32"/><stop offset="1" stop-color="#a78bfa" stop-opacity="0"/></radialGradient>
+<linearGradient id="tm" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2fe0e0"/><stop offset=".5" stop-color="#e4ecf0"/><stop offset="1" stop-color="#b79dff"/></linearGradient>
+<linearGradient id="ln" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#0fbcbf"/><stop offset="1" stop-color="#a78bfa"/></linearGradient>
+<linearGradient id="fade" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".15"/><stop offset="1" stop-color="#fff" stop-opacity=".75"/></linearGradient>
+<mask id="fm"><rect x="0" y="300" width="1280" height="100" fill="url(#fade)"/></mask>
+<filter id="glow" x="-80%" y="-250%" width="260%" height="600%"><feGaussianBlur stdDeviation="7" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+</defs>
+<rect width="1280" height="400" fill="url(#sky)"/>
+<ellipse cx="235" cy="180" rx="420" ry="250" fill="url(#gl)"/><ellipse cx="1045" cy="180" rx="420" ry="250" fill="url(#gr)"/>
+<path mask="url(#fm)" d="M-96 300L-2400 400M-50 300L-2210 400M-4 300L-2020 400M42 300L-1830 400M88 300L-1640 400M134 300L-1450 400M180 300L-1260 400M226 300L-1070 400M272 300L-880 400M318 300L-690 400M364 300L-500 400M410 300L-310 400M456 300L-120 400M502 300L70 400M548 300L260 400M594 300L450 400M640 300L640 400M686 300L830 400M732 300L1020 400M778 300L1210 400M824 300L1400 400M870 300L1590 400M916 300L1780 400M962 300L1970 400M1008 300L2160 400M1054 300L2350 400M1100 300L2540 400M1146 300L2730 400M1192 300L2920 400M1238 300L3110 400M1284 300L3300 400M1330 300L3490 400M1376 300L3680 400M0 300.0H1280M0 302.4H1280M0 309.5H1280M0 321.3H1280M0 337.9H1280M0 359.2H1280M0 385.2H1280" stroke="url(#ln)" stroke-width="1" fill="none"/>
+<path d="M0 300H1280" stroke="url(#ln)" stroke-width="1.5" stroke-opacity=".8"/>
+<g transform="translate(0 0)" font-family="ui-monospace,SFMono-Regular,Menlo,Consolas,'Liberation Mono',monospace">
+<rect x="44" y="84" width="380" height="196" rx="12" fill="#0b111d" fill-opacity=".94"/>
+<path d="M44 112H424" stroke="#0fbcbf" stroke-opacity=".3"/>
+<rect class="pl" x="44" y="84" width="380" height="196" rx="12" fill="none" stroke="#0fbcbf" stroke-width="2"/>
+<circle cx="64" cy="98" r="4" fill="#f97066"/><circle cx="80" cy="98" r="4" fill="#e8a838"/><circle cx="96" cy="98" r="4" fill="#34d399"/>
+<text x="120" y="103" font-size="14" fill="#0fbcbf" font-weight="bold">LEAD</text><text x="406" y="103" font-size="13" fill="#8899aa" text-anchor="end">plans + builds</text>
+<text class="l1" x="66" y="146" font-size="17" fill="#e4ecf0">› implement csv-export</text>
+<text class="l2" x="66" y="179" font-size="17" fill="#0fbcbf">↗ round 1 submitted</text>
+<text class="l3" x="66" y="212" font-size="17" fill="#e4ecf0">› fix the empty-file case</text>
+<text class="l4" x="66" y="245" font-size="17" fill="#0fbcbf">↗ round 2 submitted</text>
+<rect x="856" y="84" width="380" height="196" rx="12" fill="#0b111d" fill-opacity=".94"/>
+<path d="M856 112H1236" stroke="#a78bfa" stroke-opacity=".3"/>
+<rect class="pr" x="856" y="84" width="380" height="196" rx="12" fill="none" stroke="#a78bfa" stroke-width="2"/>
+<circle cx="876" cy="98" r="4" fill="#f97066"/><circle cx="892" cy="98" r="4" fill="#e8a838"/><circle cx="908" cy="98" r="4" fill="#34d399"/>
+<text x="932" y="103" font-size="14" fill="#a78bfa" font-weight="bold">REVIEWER</text><text x="1218" y="103" font-size="13" fill="#8899aa" text-anchor="end">reads the diff</text>
+<text class="r1" x="878" y="146" font-size="17" fill="#e4ecf0">› reviewing round 1</text>
+<text class="r2" x="878" y="179" font-size="17" fill="#e8a838" font-weight="bold">↩ changes requested</text>
+<text class="r3" x="878" y="212" font-size="17" fill="#e4ecf0">› reviewing round 2</text>
+<text class="r4" x="878" y="245" font-size="17" fill="#34d399" font-weight="bold">✓ approved</text>
+<path d="M432 196Q640 0 848 196" fill="none" stroke="url(#ln)" stroke-width="2" stroke-dasharray="2 9" stroke-linecap="round" stroke-opacity=".75"/>
+<g><circle cx="640" cy="42" r="23" fill="#0b111d" stroke="#f97066" stroke-width="2"/><circle cx="640" cy="35" r="6" fill="#f97066"/><path d="M628 54q2-10 12-10t12 10z" fill="#f97066"/><text x="676" y="39" font-size="13" font-weight="bold" fill="#f97066">YOU</text><text x="676" y="55" font-size="12" fill="#8899aa">break the tie</text></g>
+<g class="baton" transform="translate(640 98)"><g filter="url(#glow)"><rect x="-34" y="-7" width="68" height="14" rx="7" fill="url(#ln)"/><rect x="-26" y="-4" width="52" height="3" rx="1.5" fill="#fff" fill-opacity=".8"/></g></g>
+<text x="640" y="212" text-anchor="middle" font-size="78" font-weight="bold" fill="url(#tm)" textLength="330" lengthAdjust="spacingAndGlyphs">tagteam</text>
+<text x="640" y="250" text-anchor="middle" font-size="16" fill="#c3cfda">Two AIs hand off the work.</text><text x="640" y="273" text-anchor="middle" font-size="16" fill="#c3cfda">One human breaks the tie.</text>
+</g></svg>
