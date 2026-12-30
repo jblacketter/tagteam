@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 99: One-window mode, where the reviewer's questions reach you (one-window-mode)
-- **Status:** 🚧 Implementing. Plan approved round 3 (2026-12-30).
+- **Status:** ✅ Complete. Plan approved round 3, impl approved round 3 (2026-12-30); gate: 3,295 passed, 7 skipped at `f08eb52`.
 - **Description:** `tagteam review` lets the lead's own session run the reviewer, with no watcher and no second terminal. When the reviewer needs the arbiter, the question is shown in the lead's window and answered there, also when the reviewer only said it and recorded nothing. Opt-in. Builds design B of Phase 97. Arbiter request, 2026-12-30. See `docs/phases/one-window-mode.md`.
 
 ### Phase 98: An agent whose runner died still holds the turn (orphaned-turn-guard)
