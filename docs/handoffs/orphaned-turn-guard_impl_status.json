@@ -1,0 +1,30 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 3,
+  "phase": "orphaned-turn-guard",
+  "type": "impl",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-30",
+  "baseline": {
+    "sha": "2a5798331a0fd48eda1dfc79a8412858e88b7081",
+    "dirty_paths": [
+      " M docs/roadmap.md",
+      "?? docs/phases/orphaned-turn-guard.md"
+    ],
+    "captured_at": "2026-12-30T12:39:20.664207+00:00",
+    "source": "copied-from-plan"
+  },
+  "impl_boundary": {
+    "sha": "2a5798331a0fd48eda1dfc79a8412858e88b7081",
+    "dirty": {
+      "docs/roadmap.md": "726d21568afed99100a9d3b3e75eaa50bff94c01f1a251219f2d15183dd3e541",
+      "docs/handoffs/orphaned-turn-guard_plan_rounds.jsonl": "a8e78bd9d8c4fef868fc3df09aa0cab43cc06b58d3b096e229c042865b089604",
+      "docs/handoffs/orphaned-turn-guard_plan_status.json": "81535a26a0d7bb01d99fbdf8d2d583b1bcf78074ba96ac76f623c8329f1885be",
+      "docs/phases/orphaned-turn-guard.md": "569a252666abaa35e5d87ad0b52fd91d6708e84ce5f8cef3d40a6359e91f157b"
+    },
+    "captured_at": "2026-12-30T12:43:03.191275+00:00",
+    "source": "copied-from-plan"
+  }
+}
