@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 100: `session start` follows one-window mode (one-window-session-start)
-- **Status:** ✅ Complete. Impl approved round 4 (2026-12-30); gate: 3,343 passed, 11 skipped at `8b07fc6`. PR #94.
+- **Status:** ✅ Complete. Impl approved round 4 (2026-12-30); gate: 3,343 passed, 11 skipped at `8b07fc6`. Merged (PR #94). Released in 3.14.27.
 - **Description:** With `reviewer_runs: inline`, `tagteam session start` opens the lead's terminal only and starts no watcher. Arbiter report, 2026-12-30: with the setting in Liminal it still opened three tabs, and the watcher among them makes `tagteam review` refuse. See `docs/phases/one-window-session-start.md`.
 
 ### Phase 99: One-window mode, where the reviewer's questions reach you (one-window-mode)
