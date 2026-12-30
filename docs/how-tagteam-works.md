@@ -32,6 +32,28 @@ Every mode runs the same loop over the same files; only the automation differs.
 - **Watched** — `tagteam watch --mode notify|iterm2|terminal|tmux` polls `handoff-state.json` and, on a turn flip, either notifies you (`notify`) or types the next command into the right terminal (`iterm2` / `terminal` / `tmux`), detecting a busy terminal first so it never interrupts in-flight work. `--confirm` pauses for your approval before each automatic send. If a turn stays `ready` (the agent never picked the command up), the **watchdog** re-sends it — since 3.5 only every `watcher.resend_minutes` (default 15; `0` = never), only when the agent's pane is *positively* idle (no busy marker anywhere in the last 8 lines, a prompt in the last 4) **and** unchanged since the previous probe, at most twice per submission; then it notifies you once and stops. Capture failure never re-sends; a new submission (`seq`) starts a fresh record. Before 3.5 the re-send was a fixed 5 minutes with a best-effort idle check, which nudged a busy agent (and its reviewer) every 5 minutes for the length of any long turn. `tagteam quickstart` / `tagteam session start` create the terminals (three tabs, panes or windows: Lead, Watcher, Reviewer) and auto-launch the agents; `default_backend()` picks iTerm2 on macOS, tmux where available, then (since 3.6) Terminal.app on a Mac with neither, and `manual` (print the commands) elsewhere.
   - **Terminal.app backend** (`--backend terminal`, 3.6): the same driver shape as iTerm2 against Apple's built-in Terminal, so a Mac needs nothing installed. Because Terminal.app cannot create *tabs* by script without the Accessibility permission, each role gets its own **window** (Lead / Watcher / Reviewer, titled and placed side by side); on a cold launch Terminal's own first window becomes the Lead's, otherwise three new windows are opened and nothing pre-existing is touched. A tab is identified by its **tty** (`/dev/ttys004` — unique among open tabs, stable for the tab's life, so it survives the user re-arranging windows); the watcher (`tagteam watch`, auto-detected from `.handoff-session.json`'s `backend` field, or `--mode terminal`) sends with two `do script … in <tab>` calls — the text (Terminal appends a newline; Claude Code submits on that already) then, 50 ms later, an empty one whose lone newline is what Codex needs, since Terminal delivers `do script` text as a paste and Codex keeps pasted text, trailing newline included, in its composer — the same text-then-Enter shape as the iTerm2 driver, after the same idle check, and reads `contents of <tab>` for the busy/idle and watchdog probes. `session kill|adopt --backend terminal|list-terminal`, `tagteam state`'s health lines and the dashboard's log tail all resolve the driver from that `backend` field (a pre-3.6 file without one is iTerm2). Quitting and restoring Terminal.app changes every tty, so the session goes stale exactly as an iTerm2 one does after iTerm2 quits — `session start` detects that and recreates it. macOS asks once (Automation) whether the app running tagteam may control Terminal; until you allow it, AppleEvents to Terminal hang and `session start` reports the launch failure with that hint.
 - **Headless** — the watcher spawns each turn as a fresh CLI process. Below.
+- **One window**: no watcher; the lead's own session runs the reviewer. Next section.
+
+<a id="one-window"></a>
+## One window: `tagteam review` (opt-in)
+
+```yaml
+# tagteam.yaml, top level
+reviewer_runs: inline      # default: terminal
+```
+
+```bash
+tagteam review                                 # run the reviewer's owed turn once and wait for the result
+tagteam review --question                      # what is waiting for the arbiter; reads only
+tagteam review --answer q-1a2b3c4d --by greg "Use SQLite."   # deliver the arbiter's answer and review again
+tagteam review --allow-one-more --by greg      # one more after 4 requests for changes in a cycle
+```
+
+The lead runs it in the background after each submission and acts on the exit code: 0 approved, 10 changes requested, 20 the arbiter is needed, 1 failed, 2 refused (nothing was started).
+
+- **Questions** are shown whole, also one the reviewer only said without recording it. The id belongs to that question on that submission: an answer to an older one is refused, not delivered to the wrong place. An answer is stored once, before the reviewer starts, so a failed start does not lose it.
+- **What was only said is never a verdict**, not even "approved".
+- It uses the same turn slot, timeout, logs and usage records as a headless turn, so `tagteam tail`, `tagteam cancel-turn` and `tagteam usage` work. It refuses while a watcher runs, before the gate has passed the submission, and when the reviewer panel applies.
 
 <a id="headless"></a>
 ## Headless mode (opt-in)
@@ -437,8 +459,9 @@ The full rules are in [Workflows](workflows.md#framework-files-and-upgrades). `t
 | `.tagteam/gates/<phase>_<type>_r<N>_gate_<ts>_a<attempt>.log` | the gatekeeper | one gate attempt's full test output and decision |
 | `.tagteam/panels/<phase>_<type>_r<N>_panel_<ts>_a<attempt>/<lens>.{prompt,log,events.jsonl,verdict.json}` | the reviewer panel | one panel attempt: each lens's exact prompt, log, raw event stream and verdict |
 | `.tagteam/panels/lenses/<lens>.md` | you (optional) | per-project override of a built-in lens brief |
-| `.tagteam/turns/<phase>_<type>_r<N>_<role>_<ts>.log` / `.events.jsonl` | headless watcher | one headless turn's human-readable log and raw event stream |
-| `.tagteam/headless-paused.json` | headless watcher, `tagteam pause` | the hold marker (reason, log path); delete or `tagteam resume` to continue |
+| `.tagteam/turns/<phase>_<type>_r<N>_<role>_<ts>.log` / `.events.jsonl` | headless watcher, `tagteam review` | one headless turn's human-readable log and raw event stream |
+| `.tagteam/headless-paused.json` | headless watcher, `tagteam review`, `tagteam pause` | the hold marker (reason, log path); delete or `tagteam resume` to continue |
+| `.tagteam/review-question.json` | `tagteam review` | the last question a reviewer said without recording it |
 | `.tagteam/watcher-events.jsonl` (+ `.1`), `.tagteam/watcher-beat.json` | every watcher, if `.tagteam/` exists | what the watcher did (`tagteam watch log`; bounded) and when it last looked |
 | `.tagteam/watcher.json` | `tagteam watch --pidfile` / `serve.theme: cockpit` / the cockpit's Start | identity-checked watcher pidfile for the cockpit's liveness chip and Stop button |
 | `.tagteam/jobs/<id>/job.json`, `log.txt`, `runner.lock`, `job.lock`, `cancel`, `runner.out` | `tagteam job start` / the detached runner / `job cancel` | one background job: its record, one log line per poll, the runner's lifetime lock, the write lock, the cancel marker and the runner's own output |
