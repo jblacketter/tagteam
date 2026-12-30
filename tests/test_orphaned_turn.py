@@ -273,7 +273,7 @@ class TestWhoHolds:
     def test_damaged_evidence_holds(self, sleeper):
         pid, start = sleeper.pid, procs.start_id(sleeper.pid)
         for over in ({"child_start": f"utc:{pid}:bad"}, {"child_start": start.replace(f":{pid}:", f":{pid + 1}:")},
-                     {"child_start": start[:-1]}, {"child_start": 7}, {"pid": str(pid)}, {"pid": 0}, {"pid": True}):
+                     {"child_start": start[:start.rindex(":") + 1]}, {"child_start": 7}, {"pid": str(pid)}, {"pid": 0}, {"pid": True}):
             m = {"kind": "cycle", "pid": pid, "child_start": start, "abandoned": True, "watcher_pid": os.getpid(), **over}
             assert h.slot_hold(m)[::2] == (True, "unknown"), over
 
@@ -406,7 +406,7 @@ class TestNoHoleFromStartToEnd:
         assert h.slot_status(project)["orphan"] == "alive"
         assert _cancel(project)[0] == 0 or not procs.pid_alive(pids[0])
 
-    def test_a_panel_stops_at_a_lens_it_cannot_end(self, project, monkeypatch):  # noqa: F811
+    def test_a_panel_stops_at_a_lens_it_cannot_end(self, project, fake_path, monkeypatch):  # noqa: F811
         from tagteam import panel
         from tests import test_panel as tp
         tp._enable(project); tp._open_impl(project)
