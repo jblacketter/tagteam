@@ -248,30 +248,52 @@ ONE_WINDOW_NOTE = ("  One window (reviewer_runs: inline): no watcher and no revi
 
 def _one_window_blocked(project_dir: str, backend: str) -> bool:
     """True, after saying why, when something of a three-terminal session is
-    still running for a project that is now set to one window."""
-    from tagteam.tabs import _read_session_file, driver_for, session_backend
+    still running for a project that is now set to one window. A command that
+    closes a session is offered only for a session known to be this project's,
+    and names the project: the caller may stand in another one."""
+    from tagteam.tabs import _find_session_file, _read_session_file, driver_for, session_backend
 
+    root = Path(project_dir).resolve()
+    kill = "tagteam session kill --backend {} --dir " + _quote_shell_arg(str(root))
     data = _read_session_file(project_dir)
     old = session_backend(project_dir) if data else None
     if old in TAB_BACKENDS_FOR_MESSAGES:
+        # The file may be a parent folder's, or a copy of another project's.
+        path = _find_session_file(project_dir)
+        owners = {path.parent.resolve(), Path(data.get("project_dir") or path.parent).resolve()}
+        foreign = sorted(str(o) for o in owners - {root})
         tabs = data.get("tabs") or {}
-        others = {r: tabs[r] for r in ("watcher", "reviewer") if r in tabs}
+        others = {r: tabs[r] for r in (("lead",) if foreign else ()) + ("watcher", "reviewer") if r in tabs}
         if others and driver_for(old)._any_session_alive({"tabs": others}):
-            print(f"This project is set to one window (reviewer_runs: inline), but its three-terminal"
-                  f" {_TAB_BACKEND_LABELS[old]} session is still open.")
-            print(f"  Close it first, the lead's terminal included:  tagteam session kill --backend {old}")
+            label = _TAB_BACKEND_LABELS[old]
+            if foreign:
+                print(f"{path} records a live {label} session that belongs to {foreign[0]}, not to {root}.")
+                print("  Nothing was started. Move that file away only if you know the session is not needed.")
+            else:
+                print(f"This project is set to one window (reviewer_runs: inline), but its three-terminal"
+                      f" {label} session is still open.")
+                print(f"  Close it first, the lead's terminal included:  {kill.format(old)}")
             return True
     if backend == "tmux" and session_exists():
-        panes = _tmux("list-panes", "-t", f"{SESSION_NAME}:0", "-F", "#{pane_index}", check=False)
-        if len((panes.stdout or "").split()) > 1:
+        # One session name for all projects: whose is it?
+        res = _tmux("display-message", "-p", "-t", f"{SESSION_NAME}:0", "#{window_panes} #{session_path}", check=False)
+        panes, _, owner = (res.stdout or "").rstrip("\n").partition(" ")
+        known = Path(owner).is_absolute()       # "." = started by a tagteam before Phase 100
+        ours = known and Path(owner).resolve() == root
+        if panes != "1" or (known and not ours):
+            whose = "this project" if ours else owner if known else "a project tmux does not name"
             print(f"This project is set to one window (reviewer_runs: inline), but tmux session"
-                  f" '{SESSION_NAME}' has more than one pane.")
-            print("  Close it first, the lead's pane included:  tagteam session kill --backend tmux")
+                  f" '{SESSION_NAME}' is already open ({panes or '?'} pane(s), started for {whose}).")
+            if ours:
+                print(f"  Close it first, the lead's pane included:  {kill.format('tmux')}")
+            else:
+                print("  Nothing was started. See what runs in it:")
+                print(f"    tmux list-panes -t {SESSION_NAME} -F '#{{pane_current_path}} #{{pane_current_command}}'")
             return True
 
     from tagteam.watcher import other_live_watcher
 
-    watcher = other_live_watcher(str(Path(project_dir).resolve()))
+    watcher = other_live_watcher(str(root))
     if watcher:
         pid = watcher.get("pid")
         print(f"This project is set to one window (reviewer_runs: inline), but a watcher is running"
@@ -340,7 +362,7 @@ def create_tmux_session(project_dir: str | None = None, launch: bool = False) ->
         print(f"  Kill:   tmux kill-session -t {SESSION_NAME}")
         return False
 
-    start_dir = project_dir or "."
+    start_dir = str(Path(project_dir or ".").resolve())     # tmux keeps it as given: it says whose session this is
     from tagteam.config import read_config, get_agent_names
     names = get_agent_names(read_config(Path(start_dir) / "tagteam.yaml") or {})
     lead_title = f"{names[0]} (Lead)" if names[0] else "Lead"

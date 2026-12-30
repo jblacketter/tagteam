@@ -1,0 +1,16 @@
+{
+  "state": "in-progress",
+  "ready_for": "lead",
+  "round": 1,
+  "phase": "one-window-session-start",
+  "type": "impl",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-30",
+  "baseline": {
+    "sha": "1d0411684ebf65ae72909a039927d960957d6dcb",
+    "dirty_paths": [],
+    "captured_at": "2026-12-30T15:11:29.756344+00:00",
+    "source": "impl-init-fallback"
+  }
+}
