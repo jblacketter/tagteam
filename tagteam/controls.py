@@ -178,6 +178,8 @@ def bind_inflight(inflight: dict, self_pid: int | None = None) -> tuple[bool, st
     """Decide whether the recorded child PID may be signalled. Returns
     (ok, reason). Fail closed on anything unverifiable."""
     self_pid = os.getpid() if self_pid is None else self_pid
+    if inflight.get("unreadable"):
+        return False, h.slot_agent_state(inflight)[1]
     pid = inflight.get("pid")
     watcher_pid = inflight.get("watcher_pid")
     if not isinstance(pid, int) or pid <= 0:
@@ -237,7 +239,7 @@ def cancel_owned(root: Path, marker: dict, *, by: str) -> tuple[bool, str]:
     an agent that might be running)."""
     from tagteam.dualwrite import writer_lock
     with writer_lock(root):
-        now = h.read_inflight(root)
+        now = h.load_inflight(root)
         if now is None or slot_token(now) != slot_token(marker):
             return False, OTHER_TURN
         ok, why = bind_inflight(now)
@@ -279,7 +281,7 @@ def end_leftover(root: Path, marker: dict, *, by: str, clear: bool = False) -> t
         return True, text
 
     with writer_lock(root):
-        cur = h.read_inflight(root)
+        cur = h.load_inflight(root)
         if cur is None:
             return True, "that turn has already ended"
         if slot_token(cur) != token:
@@ -290,13 +292,16 @@ def end_leftover(root: Path, marker: dict, *, by: str, clear: bool = False) -> t
         if agent in (h.AGENT_NONE, h.AGENT_GONE):
             return drop(f"cleared the record of turn {cur.get('stem')} ({why}; nothing was stopped)")
         if clear and agent == h.AGENT_UNKNOWN:
-            return drop(f"cleared the record of turn {cur.get('stem')} on {by}'s word ({why}; nothing was stopped)")
+            return drop(f"cleared the record of turn {cur.get('stem') or '(unreadable)'} on {by}'s word ({why}; nothing was stopped)")
         if agent == h.AGENT_UNKNOWN:
             pid = cur.get("pid")
             look = f"`ps -p {pid}`" if pid else f"a running `{cur.get('provider') or 'agent'}` process"
             return False, (f"{why}. The record stays. Look for {look}; when no agent of this turn is running, "
                            "clear it with `tagteam cancel-turn --clear-record`")
         pid = cur["pid"]
+        if clear and slot_owner_holds(cur):      # its runner cannot be verified, so it is not ours to stop
+            return False, (f"{why}, so its record stays. Its runner could not be verified, so nothing is stopped for "
+                           f"you: wait until pid {pid} ends, or stop it yourself, then run this again")
         if clear:
             return False, f"{why}, so its record stays; `tagteam cancel-turn` stops it"
         # The parent check of `bind_inflight` cannot apply: the parent is dead.
@@ -323,7 +328,9 @@ def end_leftover(root: Path, marker: dict, *, by: str, clear: bool = False) -> t
     while h.slot_agent_state(cur)[0] != h.AGENT_GONE and time.monotonic() < deadline:
         time.sleep(0.1)
     with writer_lock(root):
-        now = h.read_inflight(root)
+        now = h.load_inflight(root)
+        if now is not None and now.get("unreadable"):
+            return False, f"signalled agent pid {pid}, but {h.slot_agent_state(now)[1]}; the record and the pause stay"
         if now is not None and slot_token(now) == token:
             if h.slot_agent_state(now)[0] != h.AGENT_GONE:
                 return False, (f"signalled agent pid {pid}, but it is not confirmed gone; its record and the pause stay")
@@ -353,7 +360,7 @@ def cancel_turn_command(args: list[str], project_root: str | Path | None = None,
         print("  --expect TOKEN  act only on that record (the cockpit's confirmations use it)", file=out)
         return 0
     root = _root(project_root)
-    inflight = h.read_inflight(root)
+    inflight = h.load_inflight(root)
     if inflight is None:
         print("Nothing in flight (no .tagteam/turns/inflight.json).", file=out)
         return 1

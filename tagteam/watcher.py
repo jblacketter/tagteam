@@ -869,7 +869,8 @@ class _StateProcessor:
         # Phase 39: panel-owed latch — same shape as the gate's, checked
         # after it (gate → panel).
         self._panel_owed_seq: int | None = None
-        # Phase 98: the seq whose hand-over waits for an agent whose runner died.
+        # Phase 98: the seq whose hand-over waits for an agent whose runner died
+        # or cannot be verified, or a completion notice that waits for a resume.
         self._orphan_owed_seq: int | None = None
 
     # -- pause (Phase 32) --------------------------------------------------
@@ -1111,7 +1112,13 @@ class _StateProcessor:
             self._orphan_owed_seq = seq
             return True
         was_held = self._orphan_owed_seq == seq
-        if not was_held and slot["marker"] is None:
+        # Stopping that agent paused dispatch, and by then the state may carry
+        # another seq and the record may be gone. So a pause holds what `done`
+        # types into a terminal whatever came before it (`_handle_ready` checks
+        # the pause itself, `_handle_done` does not).
+        paused = (self._pause_info() if state.get("status") == "done"
+                  and (was_held or self.mode == "tmux" or self.mode in TAB_BACKENDS) else None)
+        if not was_held and slot["marker"] is None and paused is None:
             return False
         # It may have recorded its entry just before it ended, after `state` was read.
         now = read_state(self.project_dir)
@@ -1119,10 +1126,9 @@ class _StateProcessor:
             self._orphan_owed_seq = None
             _log("   hand-over dropped: the turn has moved on meanwhile", kind="info", **_state_ctx(state))
             return True
-        # Stopping that agent paused dispatch; a held notice must not slip past
-        # the pause (`_handle_ready` checks it itself, `_handle_done` does not).
-        if was_held and state.get("status") == "done" and self._pause_info() is not None:
-            self._log_paused(self._pause_info() or {})
+        if paused is not None:
+            self._orphan_owed_seq = seq                 # handed over once it is resumed
+            self._log_paused(paused, force=not was_held)
             return True
         self._orphan_owed_seq = None
         return False

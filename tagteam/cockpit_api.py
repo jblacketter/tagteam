@@ -199,10 +199,12 @@ def inflight_liveness(marker: dict | None, *, child_alive: bool | None, owner_go
 
 
 def _probe_inflight(root: Path) -> dict | None:
-    inflight = h.read_inflight(root)
+    inflight = h.load_inflight(root)
     if inflight is None:
         return None
     inflight = dict(inflight)
+    if inflight.get("unreadable"):          # Phase 98: it holds the turn, so it must show
+        return {**inflight, "stem": h.INFLIGHT_NAME, "age_s": None, "pid_alive": None, "orphan": "unknown", "liveness": "lost"}
     inflight["age_s"] = _age_s(inflight.get("started_at"))
     pid = inflight.get("pid")
     child_alive: bool | None = None
@@ -357,6 +359,8 @@ def headline(facts: dict, launch: dict | None = None) -> dict:
 
     if inf:
         text, role, agent = _working_text(facts)
+        if inf.get("unreadable"):
+            return out("turn-lost", "danger", "The record of the current turn cannot be read, so no turn is started")
         if inf.get("liveness") == "lost":
             who = f"{agent}'s turn" if agent else "The running " + {"gate": "pre-check", "panel": "review panel",
                                                                    "briefer": "decision brief"}.get(facts.get("turn_kind"), "turn")

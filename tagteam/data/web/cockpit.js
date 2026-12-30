@@ -603,8 +603,9 @@
       var sc = cardShell('stale', hl.text || 'A turn was abandoned — the process running it is gone', fmtTs(n.inflight.started_at));
       // Phase 98: the runner is gone; its agent may not be. Each case names what the button will do.
       var lost = n.inflight.orphan, stopIt = lost === 'alive';
-      sc.appendChild(el('div', 'card-body', inflightKind(n) + ' · ' + n.inflight.stem + '\n' + (
-        stopIt ? 'Nothing is supervising this agent any more. The turn goes on by itself when it ends; you can also stop it.'
+      sc.appendChild(el('div', 'card-body', (n.inflight.unreadable ? 'record' : inflightKind(n)) + ' · ' + n.inflight.stem + '\n' + (
+        n.inflight.unreadable ? 'An agent may still be working (' + n.inflight.unreadable + '). Look for one before you clear the record: clearing stops nothing.'
+        : stopIt ? 'Nothing is supervising this agent any more. The turn goes on by itself when it ends; you can also stop it.'
         : lost === 'unknown' ? 'It could not be checked whether an agent of this turn is still running, so the turn waits. Look for one before you clear the record: clearing stops nothing.'
         : 'No agent of this turn is left. The next turn normally replaces this record by itself; if it stays, clear it.')));
       var sr = el('div', 'row'); var cb = el('button', 'btn btn-danger', stopIt ? 'Stop the agent' : 'Clear the record'); cb.title = 'tagteam cancel-turn';

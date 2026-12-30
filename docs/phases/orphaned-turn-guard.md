@@ -246,5 +246,9 @@ reason. `--clear-record` and the reason text are the way out.
 - Panels and briefs in an event-mode terminal watcher run on a background thread, so an interrupt does not reach them. The
   watcher then stays and waits for them, as before. A second interrupt ends it, and the record holds the slot.
 
+- From the implementation review (round 2): a record that is there but cannot be read holds the turn; an agent under a runner
+  that cannot be verified holds terminal hand-overs too; a pause holds what an approval types into a terminal, whatever came
+  before it; and a damaged start time, or one that names another pid, is no evidence that a process is gone.
+
 ## Settled in review
 Round 1: `spawning` in all four callers. Terminal watchers hold for `unknown` too. Dispatch pauses when a leftover agent is stopped.
