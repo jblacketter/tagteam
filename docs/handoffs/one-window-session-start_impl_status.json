@@ -1,7 +1,7 @@
 {
-  "state": "in-progress",
-  "ready_for": "lead",
-  "round": 3,
+  "state": "approved",
+  "ready_for": null,
+  "round": 4,
   "phase": "one-window-session-start",
   "type": "impl",
   "lead": "claude",
