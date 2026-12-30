@@ -8,6 +8,7 @@ import io
 import json
 import os
 import signal
+import sqlite3
 import subprocess
 import sys
 import time
@@ -295,6 +296,59 @@ class TestTheAnswerIsStoredOnce:
         assert rc == 0 and "is answered" in out
         assert run(proj)[0] == 0 and "yes" in notes_block(prompt(proj, 1)) and len(rows(proj)) == 1
 
+    KILLS = {"state": "_derive_top_level_state", "db": "_shadow_db_after_cycle_write", "export": "_auto_export_cycle_md"}
+
+    def _killed_in_rearm(self, proj, where, ask=ASK_RECORDED):
+        steps(proj, ask, APPROVE)
+        run(proj)
+        q = qid(proj)
+        with patch.object(cycle, self.KILLS[where], side_effect=SystemExit("killed")), pytest.raises(SystemExit):
+            run(proj, "--answer", q, "ONCE-ONLY")
+        assert len(rows(proj)) == 1 and starts(proj) == 1
+        h.inflight_path(proj).unlink(missing_ok=True)
+        return q
+
+    @pytest.mark.parametrize("ask", [ASK_RECORDED, {"do": ["ESCALATE", LONG]}], ids=["need-human", "escalate"])
+    @pytest.mark.parametrize("where", list(KILLS))
+    def test_killed_while_handing_the_turn_over(self, proj, where, ask):
+        q = self._killed_in_rearm(proj, where, ask)
+        rc, out = run(proj, "--question")
+        assert rc == 0 and f"{q} is answered" in out
+        rc, out = run(proj, "--answer", q, "ONCE-ONLY")
+        assert rc == review.REFUSED and "already stored" in out and starts(proj) == 1
+        rc, out = run(proj)
+        assert rc == 0 and "answer: stored" in out, out
+        assert starts(proj) == 2 and notes_block(prompt(proj, 1)).count("ONCE-ONLY") == 1
+        assert len(rows(proj)) == 1 and rows(proj)[0]["delivered_ts"]
+        assert cycle.read_status("feat-x", "plan", str(proj))["state"] == "approved"
+
+    @pytest.mark.parametrize("where", ["state", "db"])
+    def test_that_repair_waits_for_an_operators_pause(self, proj, where):
+        self._killed_in_rearm(proj, where)
+        before = read_state(str(proj))
+        controls.pause_command(["--by", "greg"], project_root=proj, out=io.StringIO())
+        rc, out = run(proj)
+        assert rc == review.REFUSED and "tagteam resume" in out and read_state(str(proj)) == before
+        controls.resume_command([], project_root=proj, out=io.StringIO())
+        assert run(proj)[0] == 0 and "ONCE-ONLY" in notes_block(prompt(proj, 1))
+
+    def test_that_repair_leaves_a_later_change_alone(self, proj):
+        self._killed_in_rearm(proj, "state")
+        write_state({**read_state(str(proj)), "status": "aborted"}, str(proj))
+        before = read_state(str(proj))
+        rc, out = run(proj)
+        assert rc == review.REFUSED and "aborted" in out and read_state(str(proj)) == before and starts(proj) == 1
+
+    def test_no_repair_for_the_answer_to_another_question(self, proj):
+        self._killed_in_rearm(proj, "state")
+        conn = db.connect(project_dir=str(proj))
+        observed = json.loads(rows(proj)[0]["observed_state"])
+        observed["answer"]["event"] = "feat-x|plan|1|reviewer|NEED_HUMAN|another time"
+        conn.execute("UPDATE interjections SET observed_state = ?", (json.dumps(observed),))
+        conn.commit()
+        conn.close()
+        assert run(proj)[0] == review.REFUSED and starts(proj) == 1
+
     def test_refusals_store_nothing(self, proj):
         assert "nothing is waiting" in run(proj, "--answer", "q-12345678", "yes")[1]
         steps(proj, ASK)
@@ -383,6 +437,43 @@ class TestTheLimit:
         assert run(proj)[0] == review.LEADS_TURN and "yes" in notes_block(prompt(proj, 2))
         submit(proj, n + 1)
         assert run(proj)[0] == review.NEEDS_ARBITER and starts(proj) == 3
+
+    @pytest.mark.parametrize("args", [[], ["--allow-one-more"]], ids=["plain", "one-more"])
+    def test_another_submission_before_the_claim(self, proj, args):
+        n = to_the_limit(proj) if args else 1
+        steps(proj, {"do": ["APPROVE", "ok"], "round": n + 1})
+        real, done = h.claim_turn_slot, []
+
+        def claim(*a, **k):
+            if not done:
+                done.append(1)
+                reject(proj, n)
+                submit(proj, n + 1)
+            return real(*a, **k)
+        with patch.object(h, "claim_turn_slot", claim):
+            rc, out = run(proj, *args)
+        assert rc == review.REFUSED and "the submission changed" in out and f"now feat-x_plan is at r{n + 1}" in out
+        assert starts(proj) == 0 and h.read_inflight(proj) is None and h.read_pause(proj) is None
+        conn = db.connect(project_dir=str(proj))
+        try:
+            used = conn.execute("SELECT COUNT(*) FROM diagnostics WHERE kind = 'review_limit_extended'").fetchone()[0]
+        finally:
+            conn.close()
+        assert used == 0
+        assert run(proj)[0] == (review.NEEDS_ARBITER if args else 0)       # the permission was not carried over
+
+    @pytest.mark.parametrize("args", [[], ["--allow-one-more"]], ids=["plain", "one-more"])
+    def test_an_amendment_before_the_claim_is_the_same_submission(self, proj, args):
+        n = to_the_limit(proj) if args else 1
+        steps(proj, {"do": ["APPROVE", "ok"], "round": n})
+        real = h.claim_turn_slot
+
+        def claim(*a, **k):
+            cycle.add_round("feat-x", "plan", "lead", "AMEND", n, "LATE-NEWS", str(proj), updated_by="Claude")
+            return real(*a, **k)
+        with patch.object(h, "claim_turn_slot", claim):
+            assert run(proj, *args)[0] == 0
+        assert "LATE-NEWS" in prompt(proj, 0)
 
     def test_what_does_not_count(self, proj):
         for n in range(1, 5):
@@ -532,6 +623,29 @@ class TestAroundIt:
         assert cli.read_only_refusal(["review", "--question"]) is None
         for bad in ([], ["--answer", "q", "x"], ["--allow-one-more"], ["--question", "--answer", "q"]):
             assert cli.read_only_refusal(["review", *bad])
+
+    @pytest.mark.parametrize("limit", [False, True])
+    @pytest.mark.parametrize("base", ["missing", "old"])
+    def test_question_leaves_the_database_alone(self, proj, base, limit):
+        if limit:
+            to_the_limit(proj)
+        path = proj / ".tagteam/tagteam.db"
+        raw = sqlite3.connect(path)
+        raw.execute("PRAGMA wal_checkpoint(TRUNCATE)")
+        raw.execute("PRAGMA journal_mode = DELETE")
+        raw.execute("PRAGMA user_version = 1")
+        raw.execute("DROP TABLE interjections")
+        raw.commit()
+        raw.close()
+        if base == "missing":
+            path.unlink()
+
+        def files():
+            return {p: p.read_bytes() for p in proj.rglob("*") if p.is_file()}
+        before = files()
+        rc, out = run(proj, "--question")
+        assert rc == (review.NEEDS_ARBITER if limit else 0) and ("4 times" if limit else "Nothing is waiting") in out
+        assert files() == before and path.exists() == (base == "old")
 
     def test_a_watcher_is_refused_with_the_reason(self, proj):
         lock = watcher.acquire_watcher_lock(proj, watcher.REVIEW_MODE)
