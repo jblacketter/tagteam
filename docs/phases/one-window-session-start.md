@@ -2,7 +2,7 @@
 
 ## Status
 - [x] Implementation (2026-12-30)
-- [ ] Implementation review (impl-only cycle: a fix inside the design approved in Phase 99)
+- [x] Implementation review: approved round 4 (2026-12-30; impl-only cycle: a fix inside the design approved in Phase 99); gate: 3,343 passed, 11 skipped at `8b07fc6`
 
 ## Summary
 With `reviewer_runs: inline`, `tagteam session start` opens the lead's terminal only.
@@ -45,3 +45,17 @@ iTerm2 on macOS, scratch project, a shell script in place of the agent: one tab 
 it; a running `watch --mode notify` and an open three-tab session are each refused.
 tmux: one pane, primed; refused with a second pane.
 **Not tried for real:** Terminal.app (mocked tests only), and a real Claude Code lead in the new tab.
+
+## Closeout
+```
+Phase report: one-window-session-start — impl approved r4
+  impl   4 rounds · 3 change requests · 0 bounces · gate 4 runs, 8m 32s
+  time   start→approve 12m 53s
+         lead 2m 38s (3 spans, 1 unknown) · reviewer 1m 42s (4 spans) · gate 8m 34s (4 spans)  (elapsed; includes relay wait)
+  usage  4 rows stored under this phase · with tokens 4 · without token data 0 · non-ok 0
+         in 868,924 · out 3,324 · cache_r 741,969 · cache_w 0
+         reviewer   4 rows · in 868,924 · out 3,324 · cache_r 741,969
+         codex (model not reported) (4 rows using it) · in 868,924 · out 3,324 · cache_r 741,969
+  turns  matched 4 of 8 · no token data 0 · unmatched 3 · unknown 1
+```
+The reviews ran with `tagteam review` from the lead's own session, in a git worktree.
