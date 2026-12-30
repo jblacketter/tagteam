@@ -1,0 +1,33 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 2,
+  "phase": "review-evidence-and-one-window",
+  "type": "plan",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-30",
+  "baseline": {
+    "sha": "ffbd63ce64e083bcadace6b4e3d3306495db47e4",
+    "dirty_paths": [
+      " M docs/roadmap.md",
+      "?? docs/phases/review-evidence-and-one-window.md",
+      "?? docs/research/2026-12-29-review-grading/"
+    ],
+    "captured_at": "2026-12-30T06:57:48.216237+00:00",
+    "source": "plan-init"
+  },
+  "impl_boundary": {
+    "sha": "ffbd63ce64e083bcadace6b4e3d3306495db47e4",
+    "dirty": {
+      "docs/roadmap.md": "9f52a73f69c62b3b8a7b3e879ad3d537df2a616e95f510d3333f411f80ff3c63",
+      "docs/handoffs/review-evidence-and-one-window_plan_rounds.jsonl": "02e3ff660384537b190b2ab9184c913c7be7da4dae6a4a25e96b2ab24ce92a69",
+      "docs/handoffs/review-evidence-and-one-window_plan_status.json": "c83585334f6add1f693cb25ae81254672371b4ba953239855e915a6f81649d2b",
+      "docs/phases/review-evidence-and-one-window.md": "36eb57ea339eaf57a82e09dc9a60886dbe1511fcf7227595d6f55879020282e2",
+      "docs/research/2026-12-29-review-grading/index.html": "f85c86924e83d7862ac8a1d6b84bc47aceea71b72f2a6c429d607ca77e8d2809",
+      "docs/research/2026-12-29-review-grading/results.json": "7ae5748994cad56fc1c55245f47afe5bf63d64831e8c37fc17965387dfbb5490"
+    },
+    "captured_at": "2026-12-30T07:00:13.525524+00:00",
+    "source": "plan-approve"
+  }
+}

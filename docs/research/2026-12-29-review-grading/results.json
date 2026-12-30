@@ -1,0 +1,642 @@
+[
+ {
+  "id": 1,
+  "phase": "review-loop-efficiency",
+  "round": 1,
+  "date": "2026-08-17",
+  "severity_by_claude": "Normal use",
+  "finding": "The gate record left out the pass/skip counts for the pytest format it actually uses.",
+  "rejected": "bec60d8",
+  "fixed": "5ac50fa",
+  "tests": [
+   "tests/test_gatekeeper.py"
+  ],
+  "evidence": "test_q_form_reaches_the_gate_entry_and_status",
+  "failing_on_rejected": 2,
+  "failing_for_behaviour": 2,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 2,
+  "phase": "cockpit-hardening",
+  "round": 1,
+  "date": "2026-08-18",
+  "severity_by_claude": "Normal use",
+  "finding": "A finished turn stayed pinned above newer ones in the activity log until reload.",
+  "rejected": "f341913",
+  "fixed": "0c98329",
+  "tests": [
+   "tests/test_cockpit_activity.py"
+  ],
+  "evidence": "test_running_to_terminal_reorders_without_rebuilding",
+  "failing_on_rejected": 2,
+  "failing_for_behaviour": 2,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 3,
+  "phase": "cockpit-lanes",
+  "round": 1,
+  "date": "2026-08-18",
+  "severity_by_claude": "Normal use",
+  "finding": "The \"no messages yet\" prompt vanished in the first-use state where it was needed.",
+  "rejected": "a919792",
+  "fixed": "f983bb0",
+  "tests": [
+   "tests/test_cockpit_activity.py"
+  ],
+  "evidence": "test_lead_lane_prompt_stays_with_cards_but_no_messages",
+  "failing_on_rejected": 1,
+  "failing_for_behaviour": 1,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 4,
+  "phase": "stale-pause-visibility",
+  "round": 1,
+  "date": "2026-08-23",
+  "severity_by_claude": "Edge case",
+  "finding": "A held pause was still invisible in cycle status for old-format cycles.",
+  "rejected": "b893aa1",
+  "fixed": "b92ba95",
+  "tests": [
+   "tests/test_cycle.py"
+  ],
+  "evidence": "test_cli_status_legacy_md_shows_held_pause",
+  "failing_on_rejected": 2,
+  "failing_for_behaviour": 2,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 5,
+  "phase": "plugin-distribution",
+  "round": 2,
+  "date": "2026-08-29",
+  "severity_by_claude": "Serious",
+  "finding": "Setup removed the local /handoff skill, but the plugin only provides /tagteam:handoff. It could also remove it while the plugin was disabled.",
+  "rejected": "7b117bb",
+  "fixed": "5bb22a3",
+  "tests": [
+   "tests/test_cockpit_api.py",
+   "tests/test_hook.py",
+   "tests/test_plugin.py",
+   "tests/test_quickstart.py",
+   "tests/test_roadmap.py",
+   "tests/test_worktree.py"
+  ],
+  "evidence": "test_effective_disabled",
+  "failing_on_rejected": 34,
+  "failing_for_behaviour": 33,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 6,
+  "phase": "plugin-distribution",
+  "round": 4,
+  "date": "2026-08-29",
+  "severity_by_claude": "Serious",
+  "finding": "Newly launched agents were still told to read a contract file that setup had deleted.",
+  "rejected": "5bb22a3",
+  "fixed": "e868ece",
+  "tests": [
+   "tests/test_plugin.py"
+  ],
+  "evidence": "test_no_bare_vendored_path_instruction",
+  "failing_on_rejected": 6,
+  "failing_for_behaviour": 5,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 7,
+  "phase": "legacy-skill-drift",
+  "round": 2,
+  "date": "2026-08-29",
+  "severity_by_claude": "Normal use",
+  "finding": "Rerunning quickstart on a configured project never showed the promised conflict warning.",
+  "rejected": "008c2ed",
+  "fixed": "4e94d96",
+  "tests": [
+   "tests/test_setup.py"
+  ],
+  "evidence": "test_quickstart_rerun_reports_once",
+  "failing_on_rejected": 2,
+  "failing_for_behaviour": 2,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 8,
+  "phase": "read-only-mode",
+  "round": 2,
+  "date": "2026-09-04",
+  "severity_by_claude": "Serious",
+  "finding": "Read-only mode still let a helper delete the project database.",
+  "rejected": "c1a4969",
+  "fixed": "4a33191",
+  "tests": [
+   "tests/test_readonly.py"
+  ],
+  "evidence": "test_migrate_force_cannot_delete_the_db",
+  "failing_on_rejected": 64,
+  "failing_for_behaviour": 5,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 9,
+  "phase": "read-only-mode",
+  "round": 3,
+  "date": "2026-09-04",
+  "severity_by_claude": "Serious",
+  "finding": "Adding --help to a blocked command bypassed read-only mode, so setup could write files.",
+  "rejected": "4a33191",
+  "fixed": "d164976",
+  "tests": [
+   "tests/test_readonly.py"
+  ],
+  "evidence": "test_every_refused_command_fails_closed_with_help_variants",
+  "failing_on_rejected": 82,
+  "failing_for_behaviour": 82,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 10,
+  "phase": "safe-framework-migration",
+  "round": 2,
+  "date": "2026-09-15",
+  "severity_by_claude": "Serious",
+  "finding": "Setup wrote through a symlink into a folder outside the project, and could overwrite a manifest changed mid-run.",
+  "rejected": "00175c1",
+  "fixed": "d60e023",
+  "tests": [
+   "tests/test_framework.py"
+  ],
+  "evidence": "test_symlinked_docs_dir_outside_project_refuses_docs_and_proceeds_elsewhere",
+  "failing_on_rejected": 11,
+  "failing_for_behaviour": 9,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 11,
+  "phase": "safe-framework-migration",
+  "round": 3,
+  "date": "2026-09-15",
+  "severity_by_claude": "Serious",
+  "finding": "Setup stopped working for a folder that did not exist yet, and upgrade --preview edited the real registry.",
+  "rejected": "d60e023",
+  "fixed": "15b15bd",
+  "tests": [
+   "tests/test_framework.py"
+  ],
+  "evidence": "test_upgrade_preview_never_touches_the_registry",
+  "failing_on_rejected": 6,
+  "failing_for_behaviour": 5,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 12,
+  "phase": "legacy-diagnostics",
+  "round": 1,
+  "date": "2026-09-15",
+  "severity_by_claude": "Serious",
+  "finding": "The doctor report could print secrets from a matching line, and could hang on a special file.",
+  "rejected": "29c3ac4",
+  "fixed": "1d3a35f",
+  "tests": [
+   "tests/test_diagnostics.py"
+  ],
+  "evidence": "test_evidence_is_the_match_not_the_line",
+  "failing_on_rejected": 6,
+  "failing_for_behaviour": 6,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 13,
+  "phase": "measure-the-loop",
+  "round": 2,
+  "date": "2026-09-15",
+  "severity_by_claude": "Normal use",
+  "finding": "Human rulings were counted as AI turns, and an agreed measurement (interjections) was missing.",
+  "rejected": "e7d1706",
+  "fixed": "a43b370",
+  "tests": [
+   "tests/test_report.py"
+  ],
+  "evidence": "test_ruling_is_not_an_agent_turn",
+  "failing_on_rejected": 5,
+  "failing_for_behaviour": 5,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 14,
+  "phase": "review-bench",
+  "round": 1,
+  "date": "2026-09-15",
+  "severity_by_claude": "Serious",
+  "finding": "A benchmark run with no verdict could be recorded with another run's APPROVE. Cleanup could delete live or kept folders.",
+  "rejected": "db61782",
+  "fixed": "211a1b3",
+  "tests": [
+   "tests/test_bench.py"
+  ],
+  "evidence": "test_two_revisions_same_round_cell_do_not_share_artifacts",
+  "failing_on_rejected": 5,
+  "failing_for_behaviour": 3,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 15,
+  "phase": "version-from-the-source-tree",
+  "round": 1,
+  "date": "2026-09-21",
+  "severity_by_claude": "Edge case",
+  "finding": "A harmless comment in pyproject.toml made tagteam report a stale version.",
+  "rejected": "26003bc",
+  "fixed": "57088cf",
+  "tests": [
+   "tests/test_version.py"
+  ],
+  "evidence": "test_commented_project_header_still_wins_over_stale_metadata",
+  "failing_on_rejected": 7,
+  "failing_for_behaviour": 7,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 16,
+  "phase": "hardening-shadow-installs-quiet-upgrades-clean-test-runs",
+  "round": 1,
+  "date": "2026-09-21",
+  "severity_by_claude": "Edge case",
+  "finding": "Malformed package metadata gave a false warning, and a file swapped mid-check was followed.",
+  "rejected": "96fe4ea",
+  "fixed": "df0db7f",
+  "tests": [
+   "tests/test_installs.py"
+  ],
+  "evidence": "test_malformed_metadata_is_unknown_never_a_mismatch",
+  "failing_on_rejected": 8,
+  "failing_for_behaviour": 8,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 17,
+  "phase": "watcher-event-log-and-heartbeat",
+  "round": 3,
+  "date": "2026-09-21",
+  "severity_by_claude": "Normal use",
+  "finding": "After 400 routine log lines, status forgot the last dispatch. A clean stop was not recorded.",
+  "rejected": "1cbeb37",
+  "fixed": "b0ee363",
+  "tests": [
+   "tests/test_watcher_lock.py",
+   "tests/test_watchlog.py"
+  ],
+  "evidence": "test_last_event_is_not_hidden_by_chatter_or_rotation",
+  "failing_on_rejected": 2,
+  "failing_for_behaviour": 2,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 18,
+  "phase": "cockpit-turn-bar-and-watcher-drawer",
+  "round": 1,
+  "date": "2026-09-21",
+  "severity_by_claude": "Normal use",
+  "finding": "With a full log, new events gave no cue and the list slid under the reader.",
+  "rejected": "e83da41",
+  "fixed": "3f557f4",
+  "tests": [
+   "tests/test_cockpit_activity.py",
+   "tests/test_cockpit_api.py",
+   "tests/test_watchlog.py"
+  ],
+  "evidence": "test_story_history_is_sized_after_folding_and_spans_the_rotation",
+  "failing_on_rejected": 5,
+  "failing_for_behaviour": 5,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 19,
+  "phase": "cockpit-turn-bar-and-watcher-drawer",
+  "round": 2,
+  "date": "2026-09-21",
+  "severity_by_claude": "Normal use",
+  "finding": "The scroll fix from the round before still lost the reader's place in a real browser.",
+  "rejected": "3f557f4",
+  "fixed": "1132e1f",
+  "tests": [
+   "tests/test_cockpit_activity.py"
+  ],
+  "evidence": "test_the_reader_stays_on_the_same_event_when_the_oldest_row_drops_out",
+  "failing_on_rejected": 4,
+  "failing_for_behaviour": 4,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 20,
+  "phase": "cockpit-lanes-read-as-terminals",
+  "round": 1,
+  "date": "2026-09-21",
+  "severity_by_claude": "Normal use",
+  "finding": "Folded chats stayed full height, and a check you closed reopened itself on refresh.",
+  "rejected": "c791854",
+  "fixed": "dab6753",
+  "tests": [
+   "tests/test_cockpit_activity.py"
+  ],
+  "evidence": "test_a_closed_running_check_is_not_reopened_by_refreshes_or_late_frames",
+  "failing_on_rejected": 5,
+  "failing_for_behaviour": 5,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 21,
+  "phase": "cockpit-lanes-read-as-terminals",
+  "round": 2,
+  "date": "2026-09-21",
+  "severity_by_claude": "Edge case",
+  "finding": "The fix for a needless failing request only worked until the next refresh.",
+  "rejected": "dab6753",
+  "fixed": "15eefdf",
+  "tests": [
+   "tests/test_cockpit_activity.py"
+  ],
+  "evidence": "test_repeated_refreshes_of_an_open_running_gate_in_checks_and_in_the_flat_list",
+  "failing_on_rejected": 1,
+  "failing_for_behaviour": 1,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 22,
+  "phase": "standing-orders",
+  "round": 2,
+  "date": "2026-09-23",
+  "severity_by_claude": "Serious",
+  "finding": "Repeating an approval could restart a run the human had stopped. An oversized note disabled all standing orders.",
+  "rejected": "7ad6b4e",
+  "fixed": "c8e5640",
+  "tests": [
+   "tests/test_diagnostics.py",
+   "tests/test_orders.py"
+  ],
+  "evidence": "test_repeated_approve_does_not_redecide_a_stopped_run",
+  "failing_on_rejected": 8,
+  "failing_for_behaviour": 3,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 23,
+  "phase": "cockpit-rules-tab",
+  "round": 1,
+  "date": "2026-09-23",
+  "severity_by_claude": "Normal use",
+  "finding": "A half-typed note was erased by background refreshes, and a bad ID could delete the wrong note.",
+  "rejected": "c6bab73",
+  "fixed": "33ae377",
+  "tests": [
+   "tests/test_cockpit_rules.py"
+  ],
+  "evidence": "test_bad_scope_or_id_is_400_and_changes_nothing",
+  "failing_on_rejected": 11,
+  "failing_for_behaviour": 11,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 24,
+  "phase": "safe-config-edits",
+  "round": 1,
+  "date": "2026-09-24",
+  "severity_by_claude": "Normal use",
+  "finding": "An unsaved number reset on refresh, and some valid config files got duplicate keys.",
+  "rejected": "5a9649c",
+  "fixed": "f23224a",
+  "tests": [
+   "tests/test_cockpit_rules.py",
+   "tests/test_config_edit.py"
+  ],
+  "evidence": "test_a_pending_minutes_edit_survives_a_background_refresh",
+  "failing_on_rejected": 19,
+  "failing_for_behaviour": 19,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 25,
+  "phase": "cockpit-roadmap-board",
+  "round": 1,
+  "date": "2026-09-24",
+  "severity_by_claude": "Normal use",
+  "finding": "An aborted phase could not be restarted, and Start was offered on an invalid roadmap.",
+  "rejected": "cb1364c",
+  "fixed": "2b064ca",
+  "tests": [
+   "tests/test_roadmap_board.py"
+  ],
+  "evidence": "test_an_aborted_current_cycle_beats_a_declared_status",
+  "failing_on_rejected": 6,
+  "failing_for_behaviour": 6,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 26,
+  "phase": "jobs-background-tasks-and-ci-watch",
+  "round": 1,
+  "date": "2026-09-24",
+  "severity_by_claude": "Normal use",
+  "finding": "A job you cancelled could still finish as succeeded, and deadlines were overrun.",
+  "rejected": "d95c756",
+  "fixed": "241b4df",
+  "tests": [
+   "tests/test_jobs.py"
+  ],
+  "evidence": "test_cancel_during_a_slow_log_fetch",
+  "failing_on_rejected": 38,
+  "failing_for_behaviour": 5,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 27,
+  "phase": "versioned-read-api-for-other-dashboards",
+  "round": 1,
+  "date": "2026-09-24",
+  "severity_by_claude": "Edge case",
+  "finding": "One unreadable project made the API break its own published contract.",
+  "rejected": "e231710",
+  "fixed": "ad9d980",
+  "tests": [
+   "tests/test_read_api.py"
+  ],
+  "evidence": "test_a_malformed_project_beside_a_healthy_one_satisfies_the_contract",
+  "failing_on_rejected": 1,
+  "failing_for_behaviour": 1,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 28,
+  "phase": "field-fixes",
+  "round": 1,
+  "date": "2026-10-16",
+  "severity_by_claude": "Edge case",
+  "finding": "A brief read failure let an agent launch in a folder already known to be wrong.",
+  "rejected": "8e2b2fc",
+  "fixed": "33c7e94",
+  "tests": [
+   "tests/test_iterm.py"
+  ],
+  "evidence": "test_read_failure_at_the_first_deadline_still_retries_then_fails",
+  "failing_on_rejected": 3,
+  "failing_for_behaviour": 3,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 29,
+  "phase": "session-log-reader",
+  "round": 1,
+  "date": "2026-12-04",
+  "severity_by_claude": "Normal use",
+  "finding": "Asking for 30 sessions returned 25, and a swapped log could show another project's numbers.",
+  "rejected": "09f0611",
+  "fixed": "9cff0bc",
+  "tests": [
+   "tests/test_agentlogs.py"
+  ],
+  "evidence": "test_all_30_returns_30_matching_sessions",
+  "failing_on_rejected": 11,
+  "failing_for_behaviour": 11,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 30,
+  "phase": "completion-notice-wording",
+  "round": 1,
+  "date": "2026-12-24",
+  "severity_by_claude": "Edge case",
+  "finding": "A line break in a result could submit a half-finished notice to a terminal.",
+  "rejected": "4418447",
+  "fixed": "82422a0",
+  "tests": [
+   "tests/test_watcher.py"
+  ],
+  "evidence": "test_a_finished_cycle_is_never_announced_as_a_turn",
+  "failing_on_rejected": 6,
+  "failing_for_behaviour": 6,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 31,
+  "phase": "cockpit-project-location",
+  "round": 1,
+  "date": "2026-12-24",
+  "severity_by_claude": "Edge case",
+  "finding": "Long paths in wide scripts (such as Japanese) lost their ending in a narrow window.",
+  "rejected": "2d5c8d9",
+  "fixed": "00c9a8f",
+  "tests": [
+   "tests/test_cockpit_location.py"
+  ],
+  "evidence": "test_wide_glyphs_in_a_narrow_window_keep_both_ends",
+  "failing_on_rejected": 4,
+  "failing_for_behaviour": 4,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 32,
+  "phase": "lead-composer-keys",
+  "round": 1,
+  "date": "2026-12-24",
+  "severity_by_claude": "Edge case",
+  "finding": "A connection dropped mid-answer left Send disabled.",
+  "rejected": "0fb0e74",
+  "fixed": "eb11200",
+  "tests": [
+   "tests/test_cockpit_composer.py"
+  ],
+  "evidence": "test_a_failure_keeps_the_draft_and_allows_another_try",
+  "failing_on_rejected": 4,
+  "failing_for_behaviour": 4,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 33,
+  "phase": "reviewer-view",
+  "round": 1,
+  "date": "2026-12-24",
+  "severity_by_claude": "Edge case",
+  "finding": "If records went missing, a known approval silently became \"No reviews yet\".",
+  "rejected": "c06d595",
+  "fixed": "bcb8465",
+  "tests": [
+   "tests/test_cockpit_review.py"
+  ],
+  "evidence": "test_an_empty_answer_does_not_replace_a_known_review",
+  "failing_on_rejected": 9,
+  "failing_for_behaviour": 9,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 34,
+  "phase": "cockpit-small-fixes",
+  "round": 1,
+  "date": "2026-12-24",
+  "severity_by_claude": "Normal use",
+  "finding": "A quick double-click on New created two chats.",
+  "rejected": "57d4b62",
+  "fixed": "62d88f8",
+  "tests": [
+   "tests/test_cockpit_composer.py",
+   "tests/test_cockpit_review.py"
+  ],
+  "evidence": "test_a_double_click_with_a_fast_answer_is_one_request",
+  "failing_on_rejected": 4,
+  "failing_for_behaviour": 4,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 35,
+  "phase": "since-last-looked",
+  "round": 1,
+  "date": "2026-12-24",
+  "severity_by_claude": "Normal use",
+  "finding": "Incoming news shifted the page, and a phase named \"constructor\" blocked the whole panel.",
+  "rejected": "f4c2565",
+  "fixed": "4d90491",
+  "tests": [
+   "tests/test_cockpit_since.py"
+  ],
+  "evidence": "test_news_does_not_move_the_lanes_or_the_open_list",
+  "failing_on_rejected": 6,
+  "failing_for_behaviour": 6,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 36,
+  "phase": "readme-refresh",
+  "round": 1,
+  "date": "2026-12-27",
+  "severity_by_claude": "Normal use",
+  "finding": "The README told people to type a Claude-only command into Codex, breaking the manual quickstart.",
+  "rejected": "7e4d831",
+  "fixed": "9e2fdb0",
+  "tests": [
+   "tests/test_docs_story.py"
+  ],
+  "evidence": "test_the_manual_path_pastes_text_any_agent_understands",
+  "failing_on_rejected": 1,
+  "failing_for_behaviour": 1,
+  "failing_on_fixed": 0
+ },
+ {
+  "id": 37,
+  "phase": "cockpit-start-retry",
+  "round": 1,
+  "date": "2026-12-27",
+  "severity_by_claude": "Edge case",
+  "finding": "Try again could report success without ever sending the command.",
+  "rejected": "6217a17",
+  "fixed": "21a5aee",
+  "tests": [
+   "tests/test_roadmap_board.py"
+  ],
+  "evidence": "test_the_arbiters_own_message_in_that_chat_is_not_the_start",
+  "failing_on_rejected": 9,
+  "failing_for_behaviour": 9,
+  "failing_on_fixed": 0
+ }
+]

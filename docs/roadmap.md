@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 97: Two designs for later (review-evidence-and-one-window)
+- **Status:** ✅ Complete (documentation only). Document approved round 2 (2026-12-29). No implementation cycle.
+- **Description:** Designs for evidence-based reviews and for a mode where the lead's own session runs the reviewer, with their costs and open choices. Arbiter request, 2026-12-29. Nothing is built from it until the arbiter asks. See `docs/phases/review-evidence-and-one-window.md`.
+
 ### Phase 96: A failed Start can be tried again (cockpit-start-retry)
 - **Status:** ✅ Complete. Impl approved round 2 (2026-12-26); gate: 3,146 passed, 7 skipped at `21a5aee`. Merged (PR #86). Released in 3.14.23.
 - **Description:** The Roadmap tab offers Try again on every phase whose start failed, unless the lead already got the command, and the idle line gets its missing space. Arbiter request, 2026-12-26; both were found in Phase 95. See `docs/phases/cockpit-start-retry.md`.
