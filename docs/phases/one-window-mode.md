@@ -2,7 +2,7 @@
 
 ## Status
 - [x] Plan review: approved round 3 (2026-12-30)
-- [ ] Implementation
+- [x] Implementation (2026-12-30); see "As built"
 - [ ] Implementation review
 
 ## Summary
@@ -227,7 +227,7 @@ running" and not "a watcher is running". The cockpit's in-flight card needs noth
 - `tagteam/controls.py`: the core of `rule answer` as a function both commands call; `pause` and `resume` under the lock
 - `tagteam/panel.py`: its pause and its notes, by the same rules
 - `tagteam/watcher.py`: shared signal handlers, the lock's mode in refusals and status
-- `tagteam/config.py`, `config_edit.py`: the setting. `tagteam/gatekeeper.py`: the "next" line
+- `tagteam/config.py`: the setting. `tagteam/gatekeeper.py`: the "next" line
 - `tagteam/cockpit_api.py`: wording while a review holds the lock
 - `tagteam/data/.claude/skills/handoff/SKILL.md` and its copies, `tagteam/data/workflows.md` and its copy, `CLAUDE.md`
 - `tests/test_review.py` (new), and the sibling tests of the modules above
@@ -291,3 +291,30 @@ By hand, before the submission, with real Claude Code and real Codex on a scratc
 
 ## Decisions taken from the arbiter's go-ahead (2026-12-30)
 Opt-in for now. Stop after 4 requests for changes.
+
+## As built
+- `tagteam/questions.py` (new) holds what a question is and how long an answer counts, because the engine, the panel and the
+  command all need it.
+- **Cycle incarnation** (reviewer's note with the approval): questions and answers carry the time of the cycle's first entry, so a cycle
+  that was started over under the same name revives neither a question nor a permission.
+- "Answered" is not a mark in the question file. It is the stored answer itself, found by what was asked. So nothing can be
+  killed between storing and marking.
+- A round that is already in the history keeps its answer there, with its round number, as any delivered note does. "Not in the prompt"
+  holds for the block of pending arbiter notes, the one the reviewer has to follow.
+- The setting is edited by hand. `tagteam config set` works on `block.key` names, and this one has no block.
+- If entries keep arriving through three prompt builds, nothing starts and the turn stays owed.
+- **Found on the way and fixed:** the engine's retry would have removed an operator's pause when its own was not the one in place.
+
+### Tried with real agents
+A scratch project, reviews by real Codex, started in the background from a real Claude Code session, answers by a stand-in arbiter.
+
+| What | Result |
+|---|---|
+| The plan leaves a decision to the arbiter | Codex recorded `NEED_HUMAN` (2 of 2), the text was shown whole; after `--answer` it approved |
+| Told by an arbiter note not to record it | Codex only said the question; shown whole, answered with the same command, approved |
+| Impl with a planted bug | `REQUEST_CHANGES` naming the bug, fixed, approved in round 2 |
+
+The complete phase (a question, an answer, a rejection, two approvals) took 4 reviews, 12 to 20 s each on a very small project:
+356,175 input tokens, 292,132 of them cached, and 1,734 output. This says nothing about how it compares with an open Codex tab.
+
+**Not tried:** closing Claude Code while a review runs. A stopped and a killed command are covered by tests with real processes.

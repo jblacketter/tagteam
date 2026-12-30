@@ -196,7 +196,13 @@ def _read_config_fallback(content: str) -> dict | None:
 
         agents[role] = role_data
 
-    return {"agents": agents} if agents else None
+    if not agents:
+        return None
+    out: dict = {"agents": agents}
+    for line in lines[i:]:              # Phase 99: the one setting outside `agents` the lead must not miss
+        if line.startswith("reviewer_runs:"):
+            out["reviewer_runs"] = _parse_simple_value(line.split(":", 1)[1].split(" #", 1)[0])
+    return out
 
 
 def read_config(config_path: Path | str) -> dict | None:
@@ -225,6 +231,14 @@ def read_config(config_path: Path | str) -> dict | None:
     return None
 
 
+REVIEWER_RUNS = ("terminal", "inline")
+
+
+def reviewer_runs_inline(config: dict | None) -> bool:
+    """Phase 99: does the lead's own session run the reviewer (`tagteam review`)?"""
+    return isinstance(config, dict) and config.get("reviewer_runs") == "inline"
+
+
 def validate_config(config: dict) -> list[str]:
     """Validate tagteam.yaml structure.
 
@@ -243,6 +257,9 @@ def validate_config(config: dict) -> list[str]:
     if not isinstance(agents, dict):
         errors.append("Missing 'agents' section")
         return errors
+
+    if config.get("reviewer_runs", "terminal") not in REVIEWER_RUNS:
+        errors.append(f"'reviewer_runs' must be one of: {', '.join(REVIEWER_RUNS)} (got {config['reviewer_runs']!r})")
 
     # Validate lead
     lead = agents.get("lead")

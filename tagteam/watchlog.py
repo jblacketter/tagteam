@@ -440,6 +440,8 @@ def status_lines(root: str | Path) -> list[str]:
         head += f", started {_local_hms(ws['started_at'])})" if ws.get("started_at") else ")"
     else:
         head = "watcher: not running" + (" (stale pidfile)" if ws.get("stale_pidfile") else "")
+        if ws.get("review") and (inflight or {}).get("liveness") != "lost":
+            head += f" · a review is running (`tagteam review`, pid {inflight.get('watcher_pid')})"
     lines += [head, "last look: " + (ws.get("beat") or {}).get("text", describe_beat(beat_view(root, ws, inflight), inflight))]
     ev = ws.get("last_dispatch")
     lines.append("last dispatch: " + (format_event(ev, width=100) if ev else "none recorded"))
