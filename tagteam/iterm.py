@@ -108,7 +108,8 @@ _WATCHER_TITLE_CMD = f"printf '\\033]1;{WATCHER_TAB_TITLE}\\007' && "
 
 
 def create_session(project_dir: str, launch: bool = False) -> bool:
-    """Create an iTerm2 window with 3 named tabs: Lead, The Watcher, Reviewer.
+    """Create an iTerm2 window with 3 named tabs: Lead, The Watcher, Reviewer
+    (the lead's alone with `reviewer_runs: inline`).
 
     Each tab cd's to project_dir. Session IDs are saved to
     .handoff-session.json for the watcher to discover.
@@ -166,7 +167,20 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
             '    end if\n'
         )
 
-    # AppleScript: activate iTerm2, get a window, and set up 3 tabs.
+    from tagteam.session import ONE_WINDOW_NOTE, session_roles
+    roles = session_roles(project_dir)
+    titles = {"watcher": WATCHER_TAB_TITLE, "reviewer": "Reviewer"}
+    other_tabs = "".join(
+        f'        set {role}Tab to (create tab with default profile)\n'
+        f'        tell current session of {role}Tab\n'
+        f'            set name to "{titles[role]}"\n'
+        f'            write text "cd {abs_dir}"\n'
+        f'        end tell\n'
+        f'        set {role}Id to unique ID of current session of {role}Tab\n'
+        for role in roles[1:]
+    )
+
+    # AppleScript: activate iTerm2, get a window, and set up the tabs.
     # Launch commands are sent AFTER session file is written to avoid the
     # watcher starting before .handoff-session.json exists.
     script = (
@@ -179,21 +193,10 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
         '            write text "cd ' + abs_dir + '"\n'
         '        end tell\n'
         '        set leadId to unique ID of current session of current tab\n'
-        '        set watcherTab to (create tab with default profile)\n'
-        '        tell current session of watcherTab\n'
-        '            set name to "' + WATCHER_TAB_TITLE + '"\n'
-        '            write text "cd ' + abs_dir + '"\n'
-        '        end tell\n'
-        '        set watcherId to unique ID of current session of watcherTab\n'
-        '        set reviewerTab to (create tab with default profile)\n'
-        '        tell current session of reviewerTab\n'
-        '            set name to "Reviewer"\n'
-        '            write text "cd ' + abs_dir + '"\n'
-        '        end tell\n'
-        '        set reviewerId to unique ID of current session of reviewerTab\n'
+        + other_tabs +
         '        select first tab\n'
         '    end tell\n'
-        '    return leadId & "," & watcherId & "," & reviewerId\n'
+        '    return ' + ' & "," & '.join(f"{role}Id" for role in roles) + '\n'
         'end tell'
     )
 
@@ -204,7 +207,7 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
         return False
 
     ids = [s.strip() for s in result.split(",")]
-    if len(ids) != 3:
+    if len(ids) != len(roles):
         print(f"Unexpected response from iTerm2: {result}")
         return False
 
@@ -212,11 +215,7 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
         "backend": "iterm2",
         "created_at": datetime.now(timezone.utc).isoformat(),
         "project_dir": abs_dir,
-        "tabs": {
-            "lead": {"session_id": ids[0]},
-            "watcher": {"session_id": ids[1]},
-            "reviewer": {"session_id": ids[2]},
-        },
+        "tabs": {role: {"session_id": sid} for role, sid in zip(roles, ids)},
     }
     _write_session_file(project_dir, session_data)
 
@@ -235,20 +234,22 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
         # update read took its `c`), leaving a tab in ~. Nothing launches
         # until every tab we can check is in the project, and each launch
         # line carries its own `cd` so a mangled line fails visibly instead.
-        roles = {"lead": ids[0], "watcher": ids[1], "reviewer": ids[2]}
-        if not _wait_for_tab_dirs(roles, abs_dir):
+        tabs = dict(zip(roles, ids))
+        if not _wait_for_tab_dirs(tabs, abs_dir):
             return False
         cd_prefix = f"cd {shlex.quote(abs_dir)} && "
-        write_text_to_session(ids[0], cd_prefix + lead_cmd)
-        write_text_to_session(ids[2], cd_prefix + reviewer_cmd)
-        # Start watcher last — agents need a moment to initialize
-        watcher_cmd = _watcher_command(project_dir, "iterm2")
-        write_text_to_session(ids[1], cd_prefix + _WATCHER_TITLE_CMD + watcher_cmd)
+        write_text_to_session(tabs["lead"], cd_prefix + lead_cmd)
+        if "reviewer" in tabs:
+            write_text_to_session(tabs["reviewer"], cd_prefix + reviewer_cmd)
+        if "watcher" in tabs:
+            # Start watcher last — agents need a moment to initialize
+            watcher_cmd = _watcher_command(project_dir, "iterm2")
+            write_text_to_session(tabs["watcher"], cd_prefix + _WATCHER_TITLE_CMD + watcher_cmd)
         # Auto-prime each agent once ITS prompt is visible. A fixed sleep
         # raced Claude Code's startup (MCP init etc.) and the prime was
         # silently discarded while the reviewer, which boots faster, got it.
         print("  Waiting for agents to start before priming...")
-        for sid, label in ((ids[0], "lead"), (ids[2], "reviewer")):
+        for sid, label in [(tabs[r], r) for r in ("lead", "reviewer") if r in tabs]:
             wait_for_agent_ready(
                 lambda sid=sid: get_session_contents(sid, last_n_lines=AGENT_READY_TAIL_LINES),
                 label=label,
@@ -256,9 +257,12 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
             write_text_to_session(sid, PRIME_MESSAGE)
 
     launched = " (launched)" if launch else ""
-    print(f"Created iTerm2 session with 3 tabs{launched}:")
+    print(f"Created iTerm2 session with {len(roles)} tab{'s' if len(roles) > 1 else ''}{launched}:")
     print()
-    if launch:
+    if len(roles) == 1:
+        print(f"  Lead - {lead_cmd if launch else 'start your lead agent here'}")
+        print(ONE_WINDOW_NOTE)
+    elif launch:
         print(f"  Tab 1: Lead     - {lead_cmd}")
         print("  Tab 2: Watcher  - running")
         print(f"  Tab 3: Reviewer - {reviewer_cmd}")

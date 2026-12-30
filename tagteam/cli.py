@@ -20,7 +20,7 @@ from __future__ import annotations
 import sys
 from pathlib import Path
 
-from tagteam.config import read_config
+from tagteam.config import read_config, reviewer_runs_inline
 
 
 CONFIG_TEMPLATE = """# Tagteam Configuration
@@ -213,7 +213,7 @@ _BACKEND_SURFACE = {
 }
 
 
-def _print_priming_box(lead_name: str, reviewer_name: str, surface: str) -> None:
+def _print_priming_box(lead_name: str, reviewer_name: str, surface: str, one_window: bool = False) -> None:
     """Print a boxed 'SESSION READY' message with backend-appropriate terminology."""
     prime_body = (
         "Read tagteam.yaml, project instructions and docs/workflows.md, then read the handoff contract: "
@@ -226,7 +226,8 @@ def _print_priming_box(lead_name: str, reviewer_name: str, surface: str) -> None
         f"In the Lead {surface}, tell {lead_name}:",
         f'  "{prime_body}"',
         "",
-        f"In the Reviewer {surface}, tell {reviewer_name} the same.",
+        (f"{lead_name} runs {reviewer_name} itself with `tagteam review`." if one_window
+         else f"In the Reviewer {surface}, tell {reviewer_name} the same."),
     ]
     width = max(len(line) for line in lines) + 4
     print("╔" + "═" * (width - 2) + "╗")
@@ -294,7 +295,7 @@ def quickstart_command(args: list[str]) -> int:
         print("Session already running. Switch to it to continue.")
         return 0
 
-    _print_priming_box(lead_name, reviewer_name, surface)
+    _print_priming_box(lead_name, reviewer_name, surface, one_window=reviewer_runs_inline(config))
     return 0
 
 

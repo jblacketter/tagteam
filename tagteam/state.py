@@ -432,6 +432,9 @@ def clear_diagnostics_log(project_dir: str | None = None) -> None:
 
 def _check_agent_health(lines: list[str], project_dir: str) -> None:
     """Check agent responsiveness via session discovery."""
+    from tagteam.session import session_roles
+
+    one_window = session_roles(project_dir) == ("lead",)     # no reviewer terminal to miss
     # Try the tab backends first (iTerm2 / Terminal.app — the session file
     # names its driver)
     try:
@@ -443,7 +446,7 @@ def _check_agent_health(lines: list[str], project_dir: str) -> None:
         if session_data and picked is not None:
             _backend, driver = picked
             tabs = session_data.get("tabs", {})
-            for role in ("lead", "reviewer"):
+            for role in ("lead",) if one_window else ("lead", "reviewer"):
                 sid = tabs.get(role, {}).get("session_id")
                 if not sid:
                     lines.append(f"  {role}: no session ID in session file")
@@ -470,7 +473,7 @@ def _check_agent_health(lines: list[str], project_dir: str) -> None:
 
         if session_exists():
             for role, pane in [("lead", f"{SESSION_NAME}:0.0"),
-                               ("reviewer", f"{SESSION_NAME}:0.2")]:
+                               ("reviewer", f"{SESSION_NAME}:0.2")][:1 if one_window else 2]:
                 if not pane_exists(pane):
                     lines.append(f"  {role}: pane {pane} not found")
                 elif is_agent_idle(pane):

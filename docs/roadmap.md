@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 100: `session start` follows one-window mode (one-window-session-start)
+- **Status:** In review (impl-only cycle).
+- **Description:** With `reviewer_runs: inline`, `tagteam session start` opens the lead's terminal only and starts no watcher. Arbiter report, 2026-12-30: with the setting in Liminal it still opened three tabs, and the watcher among them makes `tagteam review` refuse. See `docs/phases/one-window-session-start.md`.
+
 ### Phase 99: One-window mode, where the reviewer's questions reach you (one-window-mode)
 - **Status:** ✅ Complete. Plan approved round 3, impl approved round 3 (2026-12-30); gate: 3,295 passed, 7 skipped at `f08eb52`. Merged (PR #93). Released in 3.14.26.
 - **Description:** `tagteam review` lets the lead's own session run the reviewer, with no watcher and no second terminal. When the reviewer needs the arbiter, the question is shown in the lead's window and answered there, also when the reviewer only said it and recorded nothing. Opt-in. Builds design B of Phase 97. Arbiter request, 2026-12-30. See `docs/phases/one-window-mode.md`.

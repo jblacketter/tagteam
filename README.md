@@ -216,7 +216,7 @@ Every mode is the same loop over the same files.
 - **Manual**: no watcher. You tell each agent when it is its turn.
 - **Watched** (what `quickstart` sets up): `tagteam watch` types the next command into the right terminal. Add `--confirm` to approve each send, or use `--mode notify` to only be told.
 - **Headless**: each turn is a fresh agent process, with no terminals.
-- **One window** (`reviewer_runs: inline`): the lead's session runs the reviewer with `tagteam review`. When the reviewer needs you, its question appears there and you answer it there. More: [one window](docs/how-tagteam-works.md#one-window).
+- **One window** (`reviewer_runs: inline`): the lead's session runs the reviewer with `tagteam review`. `tagteam session start` then opens the lead's terminal only. When the reviewer needs you, its question appears there and you answer it there. More: [one window](docs/how-tagteam-works.md#one-window).
 - **Cockpit and hub**: a browser view on top. [Experimental](#cockpit-and-hub-experimental).
 
 One watcher runs per project. To change its mode, stop the one that `quickstart` started first (Ctrl+C in the Watcher terminal).

@@ -116,8 +116,8 @@ any other watcher running, saying so.
 
 ### One window: `tagteam review`
 
-Opt-in: put `reviewer_runs: inline` at the top level of `tagteam.yaml`, close the watcher and the reviewer's terminal, and
-work in the lead's window. After each submission the lead runs `tagteam review` in the background.
+Opt-in: put `reviewer_runs: inline` at the top level of `tagteam.yaml`, then run `tagteam session start`. It opens the lead's
+terminal only, and refuses while a watcher or the old three-terminal session still runs (`tagteam session kill`). After each submission the lead runs `tagteam review` in the background.
 
 - **When the reviewer needs you**, its whole question appears in the lead's window with an id, whether it recorded the question
   (`NEED_HUMAN`, `ESCALATE`) or only said it. Answer there; the lead passes your words on with
