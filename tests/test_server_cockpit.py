@@ -440,7 +440,9 @@ class TestCockpitWrites:
     def test_cancel_turn_and_brief_generate_paths(self, project):
         _init_cycle(project)
         with Served(project, "cockpit") as s:
-            r = s.client.post("/api/cancel-turn", {}, headers=s.auth())
+            r = s.client.post("/api/cancel-turn", {}, headers=s.auth())      # a page from before Phase 98
+            assert r["status"] == 400 and "reload" in r["json"]["message"]
+            r = s.client.post("/api/cancel-turn", {"expect": "t"}, headers=s.auth())
             assert r["status"] == 409 and "Nothing in flight" in r["json"]["message"]
             r = s.client.post("/api/brief/generate", {}, headers=s.auth())
             assert r["json"]["ok"] is False and ("not enabled" in r["json"]["message"]

@@ -283,6 +283,13 @@ def test_is_agent_idle_tab_uses_driver_contents():
 
 # --- watcher: _StateProcessor in terminal mode --------------------------------------
 
+@pytest.fixture(autouse=True)
+def _own_folder(tmp_path, monkeypatch):
+    """`project_dir="."` must not mean this repo: since Phase 98 a hand-over asks
+    who holds the turn slot, and during a gate run the gate itself does."""
+    monkeypatch.chdir(tmp_path)
+
+
 def _make_processor(mode, **overrides):
     defaults = dict(
         mode=mode, lead_name="Claude", reviewer_name="Codex",

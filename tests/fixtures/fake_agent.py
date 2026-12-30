@@ -342,8 +342,9 @@ def main() -> int:
         child = subprocess.Popen([sys.executable, "-c", "import time; time.sleep(600)"])
         pidfile = os.environ.get("FAKE_AGENT_PIDFILE")
         if pidfile:
-            with open(pidfile, "w") as f:
+            with open(pidfile + ".tmp", "w") as f:
                 f.write(str(child.pid))
+            os.replace(pidfile + ".tmp", pidfile)       # never seen empty by a test that waits for it
         _emit({"type": "assistant", "message": {"content": [{"type": "text", "text": "spawned grandchild"}]}}
               if flavor == "claude" else
               {"type": "item.completed", "item": {"type": "agent_message", "text": "spawned grandchild"}})
