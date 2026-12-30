@@ -724,7 +724,10 @@ def _log(msg: str, kind: str = "info", **ctx) -> None:
     """Print with timestamp and flush (required for tmux pane output). With a
     sink installed the same line is recorded in the watcher's event log,
     tagged with `kind` (`watchlog.KINDS`) and any phase/round/turn/seq given."""
-    print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
+    try:
+        print(f"[{datetime.now().strftime('%H:%M:%S')}] {msg}", flush=True)
+    except OSError:
+        pass        # Phase 98: the terminal is gone (closed tab); the cleanup must still finish
     sink = _SINK
     if sink is not None:
         sink.event(msg, kind, **ctx)
@@ -866,6 +869,8 @@ class _StateProcessor:
         # Phase 39: panel-owed latch — same shape as the gate's, checked
         # after it (gate → panel).
         self._panel_owed_seq: int | None = None
+        # Phase 98: the seq whose hand-over waits for an agent whose runner died.
+        self._orphan_owed_seq: int | None = None
 
     # -- pause (Phase 32) --------------------------------------------------
 
@@ -937,6 +942,10 @@ class _StateProcessor:
                 if self._pause_info() is not None:
                     self._log_paused(self._pause_info() or {})
                     return
+                self._dispatch(state)
+                return
+            # Phase 98: a hand-over held back for a leftover agent, in every mode
+            if self._orphan_owed_seq == current_seq and state.get("status") in ("ready", "done"):
                 self._dispatch(state)
                 return
             # Phase 32: resume re-dispatch — we declined this seq while
@@ -1081,6 +1090,43 @@ class _StateProcessor:
         wd["resends"] += 1
         return True
 
+    def _held_for_orphan(self, state: dict) -> bool:
+        """Phase 98: True when nothing may be handed over in this tick, because
+        an agent whose runner died is (or may be) still working on this turn.
+        Terminal watchers never claim the turn slot, so they have to ask. It
+        covers `done` too: such an agent can approve a plan and go on, and
+        "implement it now" would start the lead beside it."""
+        from tagteam import headless as _h
+        seq = state.get("seq")
+        try:
+            slot = _h.slot_status(self.project_dir)
+        except Exception as e:
+            _log(f"   turn slot unreadable ({type(e).__name__}: {e}); looking again", kind="error", **_state_ctx(state))
+            self._orphan_owed_seq = seq
+            return True
+        if slot["orphan"]:
+            if self._orphan_owed_seq != seq:
+                _log(f"   hand-over withheld: {slot['reason']}", kind="refused", **_state_ctx(state))
+                notify_macos("Tagteam", "A leftover agent holds the turn. See: tagteam cancel-turn")
+            self._orphan_owed_seq = seq
+            return True
+        was_held = self._orphan_owed_seq == seq
+        if not was_held and slot["marker"] is None:
+            return False
+        # It may have recorded its entry just before it ended, after `state` was read.
+        now = read_state(self.project_dir)
+        if now is not None and now.get("seq") != seq:
+            self._orphan_owed_seq = None
+            _log("   hand-over dropped: the turn has moved on meanwhile", kind="info", **_state_ctx(state))
+            return True
+        # Stopping that agent paused dispatch; a held notice must not slip past
+        # the pause (`_handle_ready` checks it itself, `_handle_done` does not).
+        if was_held and state.get("status") == "done" and self._pause_info() is not None:
+            self._log_paused(self._pause_info() or {})
+            return True
+        self._orphan_owed_seq = None
+        return False
+
     def _dispatch(self, state: dict) -> None:
         from tagteam.participants import check_participants, ParticipantMismatch
         from tagteam.config import get_agent_names
@@ -1104,6 +1150,8 @@ class _StateProcessor:
         session_id = (self.lead_session_id if current_turn == "lead"
                       else self.reviewer_session_id)
 
+        if current_status in ("ready", "done") and self._held_for_orphan(state):
+            return
         if current_status == "ready" and command:
             self._handle_ready(agent_name, pane, session_id,
                                command, phase, round_num, state=state)
@@ -1857,14 +1905,23 @@ class _StopSignal(KeyboardInterrupt):
 def _install_sigterm_as_interrupt() -> None:
     """SIGTERM (`kill <pid>`, the cockpit's Stop, `serve` shutdown) runs the
     same cleanup as Ctrl-C: pidfile removed, lock released, an in-flight
-    headless turn killed by `run_process`. Main thread only; never raises."""
+    headless turn killed by `run_process`. Main thread only; never raises.
+    Phase 98: SIGHUP (the terminal tab was closed) does the same, unless it is
+    ignored already (`nohup`). It can arrive twice, from the shell and from the
+    terminal; the second must not interrupt the cleanup."""
     import signal as _signal
 
     def _raise(*_a):
         raise _StopSignal
 
+    def _raise_hup(*_a):
+        _signal.signal(_signal.SIGHUP, _signal.SIG_IGN)
+        raise _StopSignal
+
     try:
         _signal.signal(_signal.SIGTERM, _raise)
+        if hasattr(_signal, "SIGHUP") and _signal.getsignal(_signal.SIGHUP) != _signal.SIG_IGN:
+            _signal.signal(_signal.SIGHUP, _raise_hup)
     except (ValueError, OSError, AttributeError):
         pass
 

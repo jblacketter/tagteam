@@ -608,7 +608,10 @@ def launch(project_dir: str | Path, *, intent: dict, config: dict | None, by: st
                 if busy is None:
                     try:
                         from tagteam.headless import slot_status
-                        if slot_status(root)["held"]:
+                        slot = slot_status(root)
+                        if slot.get("orphan"):        # waiting may never help here
+                            busy = f"the turn slot is still taken: {slot['reason']}"
+                        elif slot["held"]:
                             busy = "a turn is running (the turn slot is held) — wait for it to finish"
                     except Exception:
                         pass

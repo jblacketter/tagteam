@@ -93,7 +93,9 @@ class TestTurnSlot:
         h.release_turn_slot(c)
         # live pid, recorded identity definitively different → recovered
         h.inflight_path(root).write_text(json.dumps(
-            {"stem": "reuse", "watcher_pid": os.getpid(), "watcher_ident": "definitely-not-me", "pid": None}),
+            {"stem": "reuse", "watcher_pid": os.getpid(), "watcher_ident": "definitely-not-me", "pid": None,
+             "watcher_start": {"darwin": "utc:1:Fri Jan 1 00:00:00 1999", "win32": "win:1:1"}.get(
+                 sys.platform, "ticks:ab-1:1:1")}),
             encoding="utf-8")
         c = h.claim_turn_slot(root, kind="cycle", role="lead",
                               fields={"stem": "new2", "watcher_pid": os.getpid(),
@@ -117,7 +119,7 @@ class TestTurnSlot:
         monkeypatch.setattr(procs, "identity", lambda pid: None)
         with pytest.raises(h.SlotBusy) as ei:
             h.claim_turn_slot(root, kind="cycle", role="lead", fields={"stem": "x", "watcher_pid": 1})
-        assert "unavailable" in ei.value.reason
+        assert "could not be verified" in ei.value.reason
         assert json.loads(h.inflight_path(root).read_text()) == rec
         assert h.slot_status(root)["held"] is True
 

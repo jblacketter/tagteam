@@ -596,13 +596,14 @@ def run_briefer(project_root: str | Path, *, kind: str, spec: BriefSpec,
                                                output_path=str(out_path), attempt=attempt, kind=kind)
         out_path.parent.mkdir(parents=True, exist_ok=True)
     except Exception as e:
+        h.release_turn_slot(slot_claim)
         _finalize_failed(root, brief_id, stem, f"compose failed: {type(e).__name__}: {e}",
                          ev, kind, attempt, log)
         return BriefResult("failed", f"compose failed: {e}", brief_id=brief_id, attempt=attempt,
                            stem=stem, event_key=ev.event_key)
 
     def _on_spawn(pid: int) -> None:
-        h.update_turn_slot(slot_claim, pid=pid, child_ident=procs.identity(pid))
+        h.agent_started(slot_claim, pid)
 
     env = dict(os.environ)
     for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
@@ -617,7 +618,9 @@ def run_briefer(project_root: str | Path, *, kind: str, spec: BriefSpec,
     try:
         out = h.run_process(spec.argv, prompt, root, events_path=events_path, log_path=log_path,
                             provider=spec.provider, timeout_s=spec.timeout_s,
-                            on_spawn=_on_spawn, env=env)
+                            on_spawn=_on_spawn, env=env,
+                            before_spawn=lambda: h.agent_starting(slot_claim),
+                            on_settled=lambda: h.agent_settled(slot_claim))
     except h.SpawnError as e:
         spawn_error = str(e)
         out = h.RunOutput(exit_code=None, timed_out=False, duration_ms=0)
@@ -718,19 +721,9 @@ def run_briefer(project_root: str | Path, *, kind: str, spec: BriefSpec,
 
 def _finalize_failed(root: str, brief_id: int, stem: str, reason: str, ev: Event,
                      kind: str, attempt: int, log: Callable[[str], None]) -> None:
-    """Best-effort: mark the claim failed, write a diagnostic, drop the pointer."""
+    """Best-effort: mark the claim failed and write a diagnostic. The turn slot
+    is not touched here: only `release_turn_slot` knows whether it may go."""
     from tagteam import db
-    try:
-        p = h.inflight_path(root)
-        if p.exists():
-            try:
-                cur = json.loads(p.read_text(encoding="utf-8"))
-            except Exception:
-                cur = {}
-            if cur.get("stem") in (None, stem):
-                p.unlink()
-    except OSError:
-        pass
     try:
         conn = db.connect(project_dir=root)
         try:

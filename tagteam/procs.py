@@ -15,6 +15,7 @@ creation string. Any lookup failure returns None (callers treat that as
 from __future__ import annotations
 
 import os
+import re
 import signal
 import subprocess
 import sys
@@ -23,9 +24,9 @@ from pathlib import Path
 _TIMEOUT = 5
 
 
-def _run(argv: list[str]) -> str | None:
+def _run(argv: list[str], env: dict | None = None) -> str | None:
     try:
-        r = subprocess.run(argv, capture_output=True, text=True, timeout=_TIMEOUT)
+        r = subprocess.run(argv, capture_output=True, text=True, timeout=_TIMEOUT, env=env)
     except Exception:
         return None
     if r.returncode != 0:
@@ -109,6 +110,77 @@ def identity(pid: int) -> str | None:
             pass
     lstart = _ps_field(pid, "lstart")
     return f"{pid}:{lstart}" if lstart else None
+
+
+# ---------------------------------------------------------------------------
+# Phase 98: three-valued answers for the turn slot. `pid_alive` and `identity`
+# above turn a failed lookup into an answer ("dead", another string); whoever
+# decides that a process is GONE on their word can start a second agent beside
+# a living one. Only positive evidence counts here.
+
+ALIVE, DEAD, UNKNOWN = "alive", "dead", "unknown"
+
+
+def probe(pid: int) -> str:
+    """ALIVE, DEAD or UNKNOWN. A lookup that fails is UNKNOWN, never DEAD."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return UNKNOWN
+    if sys.platform == "win32":
+        out = _run(["tasklist", "/FI", f"PID eq {pid}", "/FO", "CSV", "/NH"])
+        if not out or not out.strip():
+            return UNKNOWN
+        return ALIVE if re.search(rf'^"[^"]*","{pid}"', out, re.M) else DEAD
+    for last in (False, True):
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return DEAD
+        except PermissionError:
+            return ALIVE
+        except OSError:
+            return UNKNOWN
+        state = _ps_field(pid, "stat")
+        if state:
+            return DEAD if state.startswith("Z") else ALIVE
+        # `ps` had no answer: the process ended in between (ask once more), or `ps` failed
+    return UNKNOWN
+
+
+_START_ID = re.compile(r"(?:(utc):\d+:\S[^\n]*|(ticks):[0-9a-fA-F-]+:\d+:\d+|(win):\d+:\d+)\Z")
+
+
+def start_id(pid: int) -> str | None:
+    """When `pid` started, in ONE tagged form per platform, or None. No
+    fallback from one source to another, and nothing that depends on the
+    reader's time zone or language (`identity()` does: the same live process
+    reads differently under another TZ or LC_ALL)."""
+    if not isinstance(pid, int) or isinstance(pid, bool) or pid <= 0:
+        return None
+    if sys.platform == "win32":
+        out = _win_query(pid, "CreationDate.ToUniversalTime().Ticks")
+        got = f"win:{pid}:{out}" if out else None
+    elif sys.platform.startswith("linux"):
+        try:
+            boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+            stat = Path(f"/proc/{pid}/stat").read_text()
+            got = f"ticks:{boot}:{pid}:{stat.rsplit(')', 1)[1].split()[19]}"
+        except (OSError, IndexError, ValueError):
+            got = None
+    else:
+        out = _run(["ps", "-o", "lstart=", "-p", str(pid)], env={**os.environ, "TZ": "UTC0", "LC_ALL": "C"})
+        got = f"utc:{pid}:{' '.join(out.split())}" if out and out.strip() else None
+    return got if got and _START_ID.match(got) else None
+
+
+def same_process(recorded, now) -> bool | None:
+    """True when both are the same `start_id`, False when both are well-formed,
+    carry the same tag and differ, None for anything else. Two missing values
+    are None, not a match."""
+    a = _START_ID.match(recorded) if isinstance(recorded, str) else None
+    b = _START_ID.match(now) if isinstance(now, str) else None
+    if a is None or b is None or a.lastindex != b.lastindex:
+        return None
+    return recorded == now
 
 
 def cwd(pid: int) -> str | None:

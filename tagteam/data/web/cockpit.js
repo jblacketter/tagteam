@@ -90,6 +90,8 @@
 
   // Run an action with the feedback contract: pending → toast(message).
   // `confirmText` → confirm modal showing the exact CLI first (dry_run).
+  // Phase 98: a cancel is bound to the record it was offered for, fixed when the dialog opens.
+  function slotRef(token, op) { return { expect: token || 'none', op: op || 'stop' }; }
   function act(btn, url, data, opts) {
     opts = opts || {};
     var run = function () {
@@ -599,9 +601,17 @@
     var hl = n.headline || {};
     if (n.inflight && n.inflight.liveness === 'lost') {
       var sc = cardShell('stale', hl.text || 'A turn was abandoned — the process running it is gone', fmtTs(n.inflight.started_at));
-      sc.appendChild(el('div', 'card-body', inflightKind(n) + ' · ' + n.inflight.stem + '\nThe engine normally records this itself within a moment; if it stays, Cancel turn clears the record (nothing is killed).'));
-      var sr = el('div', 'row'); var cb = el('button', 'btn btn-danger', 'Cancel turn'); cb.title = 'tagteam cancel-turn';
-      cb.addEventListener('click', function () { act(cb, '/api/cancel-turn', {}, { confirm: { title: 'Clear the lost turn?', body: 'Binds the recorded pid first; a stale record is removed without signalling.', labels: { ok: 'Clear it', cancel: 'Leave it', danger: true } } }); });
+      // Phase 98: the runner is gone; its agent may not be. Each case names what the button will do.
+      var lost = n.inflight.orphan, stopIt = lost === 'alive';
+      sc.appendChild(el('div', 'card-body', inflightKind(n) + ' · ' + n.inflight.stem + '\n' + (
+        stopIt ? 'Nothing is supervising this agent any more. The turn goes on by itself when it ends; you can also stop it.'
+        : lost === 'unknown' ? 'It could not be checked whether an agent of this turn is still running, so the turn waits. Look for one before you clear the record: clearing stops nothing.'
+        : 'No agent of this turn is left. The next turn normally replaces this record by itself; if it stays, clear it.')));
+      var sr = el('div', 'row'); var cb = el('button', 'btn btn-danger', stopIt ? 'Stop the agent' : 'Clear the record'); cb.title = 'tagteam cancel-turn';
+      var lostSlot = slotRef(n.inflight.owner_token, stopIt ? 'stop' : 'clear');
+      cb.addEventListener('click', function () { act(cb, '/api/cancel-turn', lostSlot, { confirm: stopIt
+        ? { title: 'Stop the leftover agent?', body: 'Pauses turns first, then stops the agent (identity-checked). Whatever it already did stays done.', labels: { ok: 'Stop the agent', cancel: 'Leave it', danger: true } }
+        : { title: 'Clear the lost turn?', body: 'Removes the record only. No agent is stopped, and a turn that is certainly running is refused.', labels: { ok: 'Clear it', cancel: 'Leave it', danger: true } } }); });
       var sf = el('div', 'actions-final'); sf.appendChild(cb); sr.appendChild(sf); sc.appendChild(sr);
       wrap.appendChild(sc); cards++;
     } else if (hl.state === 'stalled' || hl.state === 'watcher-stale') {
@@ -2129,9 +2139,9 @@
   function actCancel(rec) {
     var it = rec.item;
     if (it.kind === 'conversation' && it.ref && it.ref.conversation) {
-      act(rec.cancelBtn, '/api/lead/' + encodeURIComponent(it.ref.conversation) + '/cancel', {}, { confirm: { title: 'Stop ' + (agentName(it) || 'the lead') + '\'s turn?', body: 'Stops the running agent process (identity-checked); the turn is recorded as cancelled — whatever it already did stays done.', labels: { ok: 'Stop the turn', cancel: 'Keep going', danger: true } } });
+      act(rec.cancelBtn, '/api/lead/' + encodeURIComponent(it.ref.conversation) + '/cancel', slotRef(it.slot), { confirm: { title: 'Stop ' + (agentName(it) || 'the lead') + '\'s turn?', body: 'Stops the running agent process (identity-checked); the turn is recorded as cancelled — whatever it already did stays done.', labels: { ok: 'Stop the turn', cancel: 'Keep going', danger: true } } });
     } else {
-      act(rec.cancelBtn, '/api/cancel-turn', {}, { confirm: { title: 'Stop ' + (agentName(it) || it.role || 'this') + '\'s turn?', body: 'Stops ' + (agentName(it) || it.role || 'the agent') + ' (' + kindLabel(it) + '); the turn is recorded as cancelled and turns are paused until you resume.', labels: { ok: 'Stop the turn', cancel: 'Keep going', danger: true } } });
+      act(rec.cancelBtn, '/api/cancel-turn', slotRef(it.slot), { confirm: { title: 'Stop ' + (agentName(it) || it.role || 'this') + '\'s turn?', body: 'Stops ' + (agentName(it) || it.role || 'the agent') + ' (' + kindLabel(it) + '); the turn is recorded as cancelled and turns are paused until you resume.', labels: { ok: 'Stop the turn', cancel: 'Keep going', danger: true } } });
     }
   }
   function buildActRow(rec) {
@@ -3120,7 +3130,7 @@
   });
   $('btn-lead-cancel').addEventListener('click', function () {
     if (!LEAD.current) return;
-    act($('btn-lead-cancel'), '/api/lead/' + encodeURIComponent(LEAD.current) + '/cancel', {}, { confirm: { title: 'Stop ' + ((LEAD.cfg && LEAD.cfg.agent) || 'the lead') + '\'s turn?', body: 'Stops the running agent process (identity-checked); the turn is recorded as cancelled — whatever it already did stays done.', labels: { ok: 'Stop the turn', cancel: 'Keep going', danger: true } } });
+    act($('btn-lead-cancel'), '/api/lead/' + encodeURIComponent(LEAD.current) + '/cancel', slotRef(LEAD.slot && LEAD.slot.token), { confirm: { title: 'Stop ' + ((LEAD.cfg && LEAD.cfg.agent) || 'the lead') + '\'s turn?', body: 'Stops the running agent process (identity-checked); the turn is recorded as cancelled — whatever it already did stays done.', labels: { ok: 'Stop the turn', cancel: 'Keep going', danger: true } } });
   });
 
   // ---------- Live connection: SSE with polling fallback ----------

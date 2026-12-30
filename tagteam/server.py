@@ -1009,7 +1009,15 @@ class CockpitRouter:
                 h._send_404("Conversation not found")
                 return True
             if path.endswith("/cancel"):
-                ok, why = _lc.cancel(self.project_dir, cid, by=by)
+                if "expect" not in data:        # Phase 98: bound to the turn the dialog showed
+                    h._send_json({"ok": False, "message": "this page is out of date; reload it and try again"}, 400)
+                    return True
+                if data.get("dry_run"):         # the confirmation's preview used to cancel right here
+                    h._send_json({"ok": True, "dry_run": True, "message": "", "cli":
+                                  f"tagteam cancel-turn --expect {data.get('expect') or 'none'}"})
+                    return True
+                ok, why = _lc.cancel(self.project_dir, cid, by=by, expect=str(data.get("expect") or "none"),
+                                     clear=data.get("op") == "clear")
                 h._send_json({"ok": ok, "message": why}, 200 if ok else 409)
                 return True
             # /send — runs the turn on a worker thread; the client follows /events
@@ -1526,7 +1534,7 @@ def _slot_view(project_dir: str) -> dict:
     st = _h.slot_status(project_dir)
     m = st.get("marker") or {}
     return {"held": bool(st["held"]), "reason": st["reason"], "kind": m.get("kind") or ("cycle" if m else None),
-            "stem": m.get("stem"), "role": m.get("role"), "round": m.get("round"),
+            "stem": m.get("stem"), "role": m.get("role"), "round": m.get("round"), "token": m.get("owner_token"),
             "conversation_id": m.get("conversation_id"), "turn_n": m.get("turn_n")}
 
 

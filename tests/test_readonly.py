@@ -674,7 +674,9 @@ class TestBypassesClosed:
         from tagteam import controls
         monkeypatch.setenv(RO, "0")
         d = _armed(tmp_path)
-        assert controls.cancel_turn_command([], project_root=d) == 1     # stale → cleaned
+        assert controls.cancel_turn_command([], project_root=d) == 1     # unverifiable: kept (Phase 98)
+        assert h.inflight_path(d).exists()
+        assert controls.cancel_turn_command(["--clear-record"], project_root=d) == 0
         assert not h.inflight_path(d).exists()
         dualwrite.clear_db_invalid(d)
         assert not dualwrite.is_db_invalid(d)

@@ -3,7 +3,8 @@
 ## Status
 - [x] Gap reproduced with the real CLIs in a scratch folder (2026-12-30)
 - [x] Plan review: approved round 3 (2026-12-30)
-- [ ] Implementation
+- [x] Implementation (2026-12-30); see "As built"
+- [ ] Implementation review
 
 ## Summary
 When the process running a headless turn dies, the agent it started can go on working. Tagteam sees that
@@ -235,6 +236,15 @@ still alive. That is bookkeeping. They never free the slot.
 ## Risk
 The change makes tagteam wait in cases where it used to go on. The worst outcome is a turn held back for no good
 reason. `--clear-record` and the reason text are the way out.
+
+## As built
+- A stale record that `cancel-turn` clears for a dead runner now returns 0, not 1, since that is what was asked for.
+- The briefer used to delete the record itself after a failure. It no longer does; only the release may.
+- **Found on the way and fixed:** the chat's Stop button cancelled during its own preview, before the dialog was confirmed, because
+  that route ignored `dry_run`.
+- The watcher's log survives a closed terminal: a failing `print` no longer interrupts the cleanup.
+- Panels and briefs in an event-mode terminal watcher run on a background thread, so an interrupt does not reach them. The
+  watcher then stays and waits for them, as before. A second interrupt ends it, and the record holds the slot.
 
 ## Settled in review
 Round 1: `spawning` in all four callers. Terminal watchers hold for `unknown` too. Dispatch pauses when a leftover agent is stopped.

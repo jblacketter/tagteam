@@ -3,7 +3,7 @@ Arbiter controls for a running orchestration (Phase 32):
 
   tagteam pause [--reason TEXT] [--by NAME]
   tagteam resume [--quiet]
-  tagteam cancel-turn [--by NAME]
+  tagteam cancel-turn [--by NAME] [--clear-record] [--expect TOKEN]
   tagteam interject "<note>" [--by NAME] [--to lead|reviewer]
   tagteam interject --list | --retire ID [--by NAME]
   tagteam rollback X.Y.Z [--yes]
@@ -12,7 +12,8 @@ Arbiter controls for a running orchestration (Phase 32):
 engine writes on a failed turn; every watcher mode honors it. `cancel-turn`
 binds the recorded child PID to the recorded turn (creation identities +
 parent pid) before signalling anything, then writes a stem-matched cancel
-marker the engine turns into outcome `cancelled`. `interject` appends an
+marker the engine turns into outcome `cancelled`. Where the runner is gone it
+ends the agent left behind (Phase 98, `end_leftover`). `interject` appends an
 arbiter note (schema v4 `interjections`) that the next eligible turn
 receives in its prompt (headless) or sees on `cycle rounds` (interactive).
 """
@@ -193,19 +194,19 @@ def bind_inflight(inflight: dict, self_pid: int | None = None) -> tuple[bool, st
     watcher_ident = inflight.get("watcher_ident")
     if not child_ident or not watcher_ident:
         return False, "creation identities missing from metadata (unverifiable)"
-    now_child = procs.identity(pid)
-    if now_child is None:
-        return False, f"could not determine creation identity of pid {pid} (unverifiable)"
-    if now_child != child_ident:
-        return False, (f"pid {pid} identity mismatch (recorded {child_ident!r}, "
-                       f"now {now_child!r}) — PID reuse; not signalling")
-    now_watcher = procs.identity(watcher_pid)
-    if now_watcher is None:
-        return False, (f"could not determine creation identity of watcher pid "
-                       f"{watcher_pid} (unverifiable)")
-    if now_watcher != watcher_ident:
-        return False, (f"watcher pid {watcher_pid} identity mismatch (recorded "
-                       f"{watcher_ident!r}, now {now_watcher!r}) — stale metadata")
+    # Phase 98: `procs.start_id` decides where it was recorded and can be read;
+    # a marker without one is compared by the older identity text.
+    for what, p, start, ident in (("pid", pid, inflight.get("child_start"), child_ident),
+                                  ("watcher pid", watcher_pid, inflight.get("watcher_start"), watcher_ident)):
+        same = procs.same_process(start, procs.start_id(p)) if start else None
+        if same is None:
+            now = procs.identity(p)
+            if now is None:
+                return False, f"could not determine creation identity of {what} {p} (unverifiable)"
+            same = now == ident
+        if not same:
+            return False, (f"{what} {p} identity mismatch (recorded {ident!r}): "
+                           "it belongs to another process now; not signalling")
     ppid = procs.parent_pid(pid)
     if ppid is None:
         return False, f"could not determine parent of pid {pid} (unverifiable)"
@@ -215,44 +216,172 @@ def bind_inflight(inflight: dict, self_pid: int | None = None) -> tuple[bool, st
     return True, "bound"
 
 
+OTHER_TURN = "another turn holds the slot now, so nothing was done; look again before you cancel it"
+STOP_WAIT_S = 5.0
+
+
+def slot_token(marker: dict) -> str:
+    """How a confirmation names the record it was shown for."""
+    return str(marker.get("owner_token") or "none")
+
+
+def slot_owner_holds(marker: dict) -> bool:
+    """A runner that is not definitively gone still answers for this turn."""
+    return marker.get("abandoned") is not True and not h.slot_owner_gone(marker)[0]
+
+
+def cancel_owned(root: Path, marker: dict, *, by: str) -> tuple[bool, str]:
+    """Cancel a turn whose runner is there: signal the agent, and let the
+    runner record `cancelled`, pause and release. The record is never removed
+    here (before Phase 98 a refusal deleted it, and with it the only trace of
+    an agent that might be running)."""
+    from tagteam.dualwrite import writer_lock
+    with writer_lock(root):
+        now = h.read_inflight(root)
+        if now is None or slot_token(now) != slot_token(marker):
+            return False, OTHER_TURN
+        ok, why = bind_inflight(now)
+        if not ok:
+            return False, why
+        h.write_cancel(root, {"stem": now.get("stem"), "pid": now["pid"], "by": by})
+        return h.kill_pid_tree(now["pid"]), "signalled"
+
+
+def _recorded_entry(root: Path, marker: dict) -> str | None:
+    """`APPROVE at round 2` when the turn of `marker` wrote its cycle entry."""
+    from tagteam import cycle as cycle_mod
+    phase, ctype, since = marker.get("phase"), marker.get("type"), marker.get("started_at")
+    if marker.get("kind", "cycle") != h.SLOT_KIND_CYCLE or not (phase and ctype and since):
+        return None
+    try:
+        t0 = datetime.fromisoformat(str(since))
+        for e in reversed(cycle_mod.read_rounds_file(phase, ctype, str(root)) or []):
+            if e.get("role") == marker.get("role") and datetime.fromisoformat(str(e.get("ts"))) >= t0:
+                return f"{e.get('action')} at round {e.get('round')}"
+    except Exception:
+        pass
+    return None
+
+
+def end_leftover(root: Path, marker: dict, *, by: str, clear: bool = False) -> tuple[bool, str]:
+    """End a turn whose runner is gone, or gave it up (Phase 98). Decided on the
+    record as it stands under the writer lock; a record that changed hands is
+    left alone. `clear` only ever removes a record: it never signals."""
+    import time
+    from tagteam.dualwrite import writer_lock
+    token = slot_token(marker)
+
+    def drop(text: str) -> tuple[bool, str]:
+        try:
+            h.inflight_path(root).unlink()
+        except OSError as e:
+            return False, f"could not remove {h.inflight_path(root)}: {e}"
+        return True, text
+
+    with writer_lock(root):
+        cur = h.read_inflight(root)
+        if cur is None:
+            return True, "that turn has already ended"
+        if slot_token(cur) != token:
+            return False, OTHER_TURN
+        if slot_owner_holds(cur) and (not clear or h.slot_owner_confirmed(cur)):
+            return False, "its runner is still there and ends the turn itself; nothing was cleared"
+        agent, why = h.slot_agent_state(cur)
+        if agent in (h.AGENT_NONE, h.AGENT_GONE):
+            return drop(f"cleared the record of turn {cur.get('stem')} ({why}; nothing was stopped)")
+        if clear and agent == h.AGENT_UNKNOWN:
+            return drop(f"cleared the record of turn {cur.get('stem')} on {by}'s word ({why}; nothing was stopped)")
+        if agent == h.AGENT_UNKNOWN:
+            pid = cur.get("pid")
+            look = f"`ps -p {pid}`" if pid else f"a running `{cur.get('provider') or 'agent'}` process"
+            return False, (f"{why}. The record stays. Look for {look}; when no agent of this turn is running, "
+                           "clear it with `tagteam cancel-turn --clear-record`")
+        pid = cur["pid"]
+        if clear:
+            return False, f"{why}, so its record stays; `tagteam cancel-turn` stops it"
+        # The parent check of `bind_inflight` cannot apply: the parent is dead.
+        # Every agent leads its own process group, so one that does not is not ours.
+        if os.name != "nt":
+            try:
+                leads = os.getpgid(pid) == pid
+            except OSError:
+                leads = False
+            if not leads:
+                return False, f"pid {pid} does not lead its own process group, so it is not the agent we started; the record stays"
+        # The slot can be claimed the moment the agent dies, so the pause is first.
+        try:
+            h.write_pause(root, {"reason": f"leftover turn stopped by {by}", "outcome": h.OUTCOME_CANCELLED,
+                                 "by": by, "phase": cur.get("phase"), "type": cur.get("type"),
+                                 "round": cur.get("round"), "role": cur.get("role"), "agent": cur.get("agent"),
+                                 "provider": cur.get("provider"), "stem": cur.get("stem"),
+                                 "log_path": cur.get("log_path")})
+        except OSError as e:
+            return False, f"could not pause dispatch ({e}); nothing was stopped"
+        h.kill_pid_tree(pid)
+    # Outside the lock: the agent may be waiting for it in a cycle write.
+    deadline = time.monotonic() + STOP_WAIT_S
+    while h.slot_agent_state(cur)[0] != h.AGENT_GONE and time.monotonic() < deadline:
+        time.sleep(0.1)
+    with writer_lock(root):
+        now = h.read_inflight(root)
+        if now is not None and slot_token(now) == token:
+            if h.slot_agent_state(now)[0] != h.AGENT_GONE:
+                return False, (f"signalled agent pid {pid}, but it is not confirmed gone; its record and the pause stay")
+            ok, text = drop("")
+            if not ok:
+                return ok, text
+    entry = _recorded_entry(root, cur)
+    return True, (f"stopped the leftover {cur.get('provider')} agent of turn {cur.get('stem')} (pid {pid}). "
+                  + (f"It had already recorded {entry}. " if entry else "It had recorded nothing for this turn. "
+                     if cur.get("kind", "cycle") == h.SLOT_KIND_CYCLE else "")
+                  + "Dispatch is PAUSED; go on with `tagteam resume`")
+
+
 def cancel_turn_command(args: list[str], project_root: str | Path | None = None,
                         out=None) -> int:
     out = out or sys.stdout
     try:
-        opts, pos = _parse(args, {"--by"}, {"-h", "--help"})
+        opts, pos = _parse(args, {"--by", "--expect"}, {"-h", "--help", "--clear-record"})
     except ValueError as e:
         print(f"{e}", file=out); return 1
     if opts.get("--help") or opts.get("-h"):
-        print("Usage: tagteam cancel-turn [--by NAME]", file=out)
+        print("Usage: tagteam cancel-turn [--by NAME] [--clear-record] [--expect TOKEN]", file=out)
         print("  Kill the in-flight headless turn; the engine records outcome 'cancelled' and pauses.", file=out)
+        print("  If the process that ran the turn is gone, its agent is stopped when it can be", file=out)
+        print("  identified for certain; otherwise the record stays and this says what to look for.", file=out)
+        print("  --clear-record  remove the record of a turn nobody runs any more; signals nothing", file=out)
+        print("  --expect TOKEN  act only on that record (the cockpit's confirmations use it)", file=out)
         return 0
     root = _root(project_root)
     inflight = h.read_inflight(root)
     if inflight is None:
         print("Nothing in flight (no .tagteam/turns/inflight.json).", file=out)
         return 1
-    ok, why = bind_inflight(inflight)
-    stem = inflight.get("stem")
-    if not ok:
-        print(f"Refusing to signal: {why}", file=out)
-        from tagteam.dualwrite import refuse_if_read_only
-        refuse_if_read_only("stale inflight.json cleanup refused")   # Phase 50
-        try:
-            h.inflight_path(root).unlink()
-            print("  Removed stale inflight.json (metadata only; nothing was killed).", file=out)
-        except OSError:
-            pass
+    if opts.get("--expect") is not None and opts["--expect"] != slot_token(inflight):
+        print(f"Refusing: {OTHER_TURN}", file=out)
         return 1
+    from tagteam.dualwrite import refuse_if_read_only
+    refuse_if_read_only("cancel-turn refused")   # Phase 50
+    by = _who(opts.get("--by"))
+    clear = bool(opts.get("--clear-record"))
+    if clear or not slot_owner_holds(inflight):
+        ok, text = end_leftover(root, inflight, by=by, clear=clear)
+        print(text if ok else f"Refusing: {text}", file=out)
+        return 0 if ok else 1
+    stem = inflight.get("stem")
     existing = h.read_cancel(root)
     if existing is not None and existing.get("stem") != stem:
         print(f"A cancel marker for another turn ({existing.get('stem')!r}) exists; "
               f"the engine will discard it. Proceeding.", file=out)
-    by = _who(opts.get("--by"))
-    marker = h.write_cancel(root, {"stem": stem, "pid": inflight["pid"], "by": by})
-    sent = h.kill_pid_tree(inflight["pid"])
+    sent, why = cancel_owned(root, inflight, by=by)
+    if not sent and why != "signalled":
+        print(f"Refusing to signal: {why}", file=out)
+        print("  The record stays." + ("" if h.slot_owner_confirmed(inflight) else
+              " If nothing of this turn is running, `tagteam cancel-turn --clear-record` removes it."), file=out)
+        return 1
     print(f"Cancel requested for {inflight.get('provider')} turn {stem} "
           f"(pid {inflight['pid']}, {inflight.get('agent')} / {inflight.get('role')})", file=out)
-    print(f"  marker: {marker}", file=out)
+    print(f"  marker: {h.cancel_path(root)}", file=out)
     print(f"  {'signalled process tree' if sent else 'could not signal (process may have exited); the engine will still record cancelled'}", file=out)
     return 0
 

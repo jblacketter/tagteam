@@ -1121,11 +1121,12 @@ def read_inflight(project_root: str | Path) -> dict | None:
 # so two spawners can never overwrite each other's marker; a release only
 # unlinks a marker that still carries the releaser's own owner token.
 #
-# Recovery FAILS CLOSED: a marker is treated as free only when its owner
-# process (the runner recorded as `watcher_pid`) is dead, or when its
-# recorded, non-null identity definitively mismatches the live process. A
-# live pid whose identity cannot be looked up, or a legacy marker with no
-# recorded identity, is BUSY — `tagteam cancel-turn` stays the human's tool.
+# Recovery FAILS CLOSED, and asks about TWO processes (Phase 98): the owner
+# (the runner recorded as `watcher_pid`) and the agent it started (`pid`),
+# which outlives a runner that is killed or whose terminal is closed. The slot
+# is free only when the owner is definitively gone, or wrote `abandoned`, AND
+# the agent is gone or was never started. Anything unverifiable is BUSY, and
+# `tagteam cancel-turn` is the human's tool.
 
 SLOT_KIND_CYCLE = "cycle"
 SLOT_KIND_CONVERSATION = "conversation"
@@ -1150,35 +1151,97 @@ class SlotClaim:
     path: Path
     root: Path
     recovered_from: dict | None = None   # a stale marker that was replaced
+    # Phase 98: an agent was started (or may have been) and is not known to have
+    # ended. Releasing such a claim keeps the marker.
+    unsettled: bool = False
+
+
+def _recorded_process(marker: dict, pid_key: str, ident_key: str, start_key: str) -> str:
+    """dead | same | other | unknown for a process a marker names. `start_key`
+    (`procs.start_id`) decides. A marker with only the older `ident_key` can
+    confirm a process but never rule it out: nobody knows under which time
+    zone and language that text was read."""
+    pid = marker.get(pid_key)
+    alive = procs.probe(pid)
+    if alive == procs.DEAD:
+        return "dead"
+    if alive != procs.ALIVE:
+        return "unknown"
+    same = procs.same_process(marker.get(start_key), procs.start_id(pid))
+    if same is None:
+        rec = marker.get(ident_key)
+        return "same" if isinstance(rec, str) and rec and procs.identity(pid) == rec else "unknown"
+    return "same" if same else "other"
 
 
 def slot_owner_gone(marker: dict) -> tuple[bool, str]:
-    """(gone, reason). Definitive only: dead pid, or a recorded non-null
-    identity that mismatches the live pid. Anything unverifiable → not gone."""
+    """(gone, reason). Definitive only: dead pid, or a recorded start that
+    differs from the live pid's. Anything unverifiable → not gone."""
     rpid = marker.get("watcher_pid")
     if not isinstance(rpid, int) or rpid <= 0:
         return False, "legacy marker without a runner pid (fail closed)"
-    if not procs.pid_alive(rpid):
+    got = _recorded_process(marker, "watcher_pid", "watcher_ident", "watcher_start")
+    if got == "dead":
         return True, f"owner pid {rpid} is dead"
-    rec = marker.get("watcher_ident")
-    if not rec:
-        return False, f"owner pid {rpid} alive; legacy marker without identity (fail closed)"
-    now = procs.identity(rpid)
-    if now is None:
-        return False, f"owner pid {rpid} alive but identity unavailable (fail closed)"
-    if now != rec:
-        return True, f"owner pid {rpid} identity mismatch (recorded {rec!r}, now {now!r})"
-    return False, f"owner pid {rpid} alive"
+    if got == "other":
+        return True, f"owner pid {rpid} identity mismatch (the pid belongs to another process now)"
+    if got == "same":
+        return False, f"owner pid {rpid} alive"
+    old = "" if marker.get("watcher_start") else "legacy marker: "
+    return False, f"{old}owner pid {rpid} could not be verified (fail closed)"
+
+
+def slot_owner_confirmed(marker: dict) -> bool:
+    """The recorded runner is certainly alive and has not given the turn up."""
+    return (marker.get("abandoned") is not True
+            and _recorded_process(marker, "watcher_pid", "watcher_ident", "watcher_start") == "same")
+
+
+AGENT_NONE, AGENT_GONE, AGENT_ALIVE, AGENT_UNKNOWN = "none", "gone", "alive", "unknown"
+
+
+def slot_agent_state(marker: dict) -> tuple[str, str]:
+    """(none | gone | alive | unknown, reason) for the agent a marker records."""
+    if marker.get("kind") == SLOT_KIND_GATE:
+        return AGENT_NONE, "a pre-check starts no agent"
+    pid = marker.get("pid")
+    if not isinstance(pid, int) or pid <= 0:
+        if marker.get("spawning"):
+            return AGENT_UNKNOWN, "an agent was being started and its pid was never recorded"
+        return AGENT_NONE, "no agent was started"
+    got = _recorded_process(marker, "pid", "child_ident", "child_start")
+    if got in ("dead", "other"):
+        return AGENT_GONE, f"agent pid {pid} is gone"
+    if got == "same":
+        return AGENT_ALIVE, f"agent pid {pid} is still working"
+    return AGENT_UNKNOWN, f"agent pid {pid} may still be working (it could not be verified)"
+
+
+def slot_hold(marker: dict) -> tuple[bool, str, str | None]:
+    """(held, reason, orphan): the ONE rule for whether a marker holds the
+    slot. `orphan` is `alive` or `unknown` when the runner is gone but its
+    agent holds the turn, else None."""
+    gone, why = slot_owner_gone(marker)
+    if marker.get("abandoned") is True:
+        gone, why = True, "the runner gave this turn up"
+    if not gone:
+        return True, why, None
+    agent, awhy = slot_agent_state(marker)
+    if agent in (AGENT_NONE, AGENT_GONE):
+        return False, why, None
+    then = ("the turn goes on when it ends; to stop it: `tagteam cancel-turn`" if agent == AGENT_ALIVE
+            else "`tagteam cancel-turn` says how to clear it")
+    return True, f"{why}, but {awhy}; {then}", agent
 
 
 def slot_status(project_root: str | Path) -> dict:
-    """{'held': bool, 'marker': dict|None, 'reason': str} — read-only view
-    with the same recovery rule the claim uses."""
+    """{'held': bool, 'marker': dict|None, 'reason': str, 'orphan': str|None}
+    A read-only view with the same recovery rule the claim uses."""
     m = read_inflight(project_root)
     if m is None:
-        return {"held": False, "marker": None, "reason": "free"}
-    gone, why = slot_owner_gone(m)
-    return {"held": not gone, "marker": m, "reason": why}
+        return {"held": False, "marker": None, "reason": "free", "orphan": None}
+    held, why, orphan = slot_hold(m)
+    return {"held": held, "marker": m, "reason": why, "orphan": orphan}
 
 
 # Phase 80: the marker is PUBLISHED atomically. Readers (`read_inflight`) take
@@ -1235,16 +1298,17 @@ def claim_turn_slot(project_root: str | Path, *, kind: str, role: str,
     from tagteam.dualwrite import writer_lock
     root = Path(project_root)
     path = inflight_path(root)
+    marker = {"child_start": None, "spawning": False, "watcher_start": procs.start_id(fields.get("watcher_pid")),
+              **fields}
     with writer_lock(root):
         cur = read_inflight(root)
         recovered = None
         if cur is not None:
-            gone, why = slot_owner_gone(cur)
-            if not gone:
+            held, why, _ = slot_hold(cur)
+            if held:
                 raise SlotBusy(cur, why)
             recovered = cur
         token = secrets.token_hex(8)
-        marker = dict(fields)
         marker["kind"] = kind
         marker["role"] = role
         marker["owner_token"] = token
@@ -1271,8 +1335,30 @@ def update_turn_slot(claim: SlotClaim, **fields) -> bool:
         return True
 
 
+def agent_starting(claim: SlotClaim) -> None:
+    """Record, just before a process is started, that an agent may exist from
+    here on (`run_process(before_spawn=…)`). Without that record a runner
+    killed before it could write the pid would leave a slot that looks free."""
+    if not update_turn_slot(claim, pid=None, child_ident=None, child_start=None, spawning=True):
+        raise SpawnError("the turn slot could not be updated before the start")
+    claim.unsettled = True
+
+
+def agent_started(claim: SlotClaim, pid: int, **fields) -> bool:
+    return update_turn_slot(claim, pid=pid, child_ident=procs.identity(pid), child_start=procs.start_id(pid),
+                            spawning=False, **fields)
+
+
+def agent_settled(claim: SlotClaim) -> None:
+    """The agent was reaped, or never started (`run_process(on_settled=…)`)."""
+    claim.unsettled = False
+
+
 def release_turn_slot(claim: SlotClaim) -> bool:
-    """Unlink the marker only if it still carries our owner token."""
+    """Unlink the marker only if it still carries our owner token. While the
+    claim's agent is not known to have ended the marker stays, marked
+    `abandoned`: a runner that lives on (`serve`) would otherwise either free
+    the slot under a living agent or hold it for good."""
     _refuse_if_read_only()
     from tagteam.dualwrite import writer_lock
     root = claim.root
@@ -1281,6 +1367,12 @@ def release_turn_slot(claim: SlotClaim) -> bool:
         if cur is None:
             return False
         if cur.get("owner_token") != claim.token:
+            return False
+        if claim.unsettled:
+            try:
+                _write_marker(claim.path, {**claim.marker, "abandoned": True})
+            except OSError:
+                pass
             return False
         try:
             claim.path.unlink()
@@ -1357,13 +1449,21 @@ def run_process(argv: list[str], prompt: str, cwd: str | Path, *,
                 events_path: Path, log_path: Path, provider: str,
                 timeout_s: float, on_line: Callable[[str], None] | None = None,
                 on_spawn: Callable[[int], None] | None = None,
-                env: dict | None = None) -> RunOutput:
+                env: dict | None = None,
+                before_spawn: Callable[[], None] | None = None,
+                on_settled: Callable[[], None] | None = None) -> RunOutput:
     """Spawn ``argv`` with ``prompt`` on stdin; stream stdout (structured)
     to ``events_path`` and rendered stdout + ``[stderr]`` lines to
     ``log_path``, both flushed per line. ``on_spawn(pid)`` is called right
     after a successful Popen. Raises ``SpawnError`` if the child cannot
     be started. Kills the process tree on timeout or KeyboardInterrupt
-    (the latter is re-raised)."""
+    (the latter is re-raised).
+
+    Phase 98: `before_spawn()` runs just before the start, `on_settled()` once
+    it is certain that no agent of this call is left (it never started, or it
+    was reaped). An interrupt at ANY moment in between kills the tree; where
+    that cannot be confirmed, or the interrupt hit inside `Popen` and there is
+    no process to name, `on_settled` is not called."""
     events_path.parent.mkdir(parents=True, exist_ok=True)
     popen_kwargs: dict = dict(
         stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
@@ -1388,53 +1488,64 @@ def run_process(argv: list[str], prompt: str, cwd: str | Path, *,
                     pass
 
         write_log(f"[tagteam] {_now_iso()} spawning: {' '.join(argv)}")
-        try:
-            proc = subprocess.Popen(argv, **popen_kwargs)
-        except OSError as e:
-            write_log(f"[tagteam] spawn failed: {type(e).__name__}: {e}")
-            raise SpawnError(f"{type(e).__name__}: {e}") from e
-        write_log(f"[tagteam] spawned pid {proc.pid}")
-        if on_spawn:
-            try:
-                on_spawn(proc.pid)
-            except Exception:
-                pass
 
-        def feed_stdin():
-            try:
-                proc.stdin.write(prompt.encode("utf-8"))
-                proc.stdin.flush()
-            except (BrokenPipeError, OSError, ValueError):
-                pass
-            finally:
-                try:
-                    proc.stdin.close()
-                except Exception:
-                    pass
+        def settled() -> None:
+            if on_settled:
+                on_settled()
 
-        def read_stdout():
-            for raw in iter(proc.stdout.readline, b""):
-                ev_f.write(raw if raw.endswith(b"\n") else raw + b"\n")
-                ev_f.flush()
-                text = raw.decode("utf-8", "replace")
-                rendered = render_event(provider, text)
-                if rendered:
-                    write_log(rendered)
-
-        def read_stderr():
-            for raw in iter(proc.stderr.readline, b""):
-                text = raw.decode("utf-8", "replace").rstrip("\n")
-                if text.strip():
-                    write_log(f"[stderr] {text}")
-
-        threads = [threading.Thread(target=fn, daemon=True)
-                   for fn in (feed_stdin, read_stdout, read_stderr)]
-        for t in threads:
-            t.start()
-
+        if before_spawn:
+            before_spawn()
+        proc = None
+        threads: list[threading.Thread] = []
         timed_out = False
         interrupted = False
         try:
+            try:
+                proc = subprocess.Popen(argv, **popen_kwargs)
+            except Exception as e:          # nothing was started; an interrupt here is NOT that
+                settled()
+                if not isinstance(e, OSError):
+                    raise
+                write_log(f"[tagteam] spawn failed: {type(e).__name__}: {e}")
+                raise SpawnError(f"{type(e).__name__}: {e}") from e
+            write_log(f"[tagteam] spawned pid {proc.pid}")
+            if on_spawn:
+                try:
+                    on_spawn(proc.pid)
+                except Exception:
+                    pass
+
+            def feed_stdin():
+                try:
+                    proc.stdin.write(prompt.encode("utf-8"))
+                    proc.stdin.flush()
+                except (BrokenPipeError, OSError, ValueError):
+                    pass
+                finally:
+                    try:
+                        proc.stdin.close()
+                    except Exception:
+                        pass
+
+            def read_stdout():
+                for raw in iter(proc.stdout.readline, b""):
+                    ev_f.write(raw if raw.endswith(b"\n") else raw + b"\n")
+                    ev_f.flush()
+                    text = raw.decode("utf-8", "replace")
+                    rendered = render_event(provider, text)
+                    if rendered:
+                        write_log(rendered)
+
+            def read_stderr():
+                for raw in iter(proc.stderr.readline, b""):
+                    text = raw.decode("utf-8", "replace").rstrip("\n")
+                    if text.strip():
+                        write_log(f"[stderr] {text}")
+
+            threads = [threading.Thread(target=fn, daemon=True)
+                       for fn in (feed_stdin, read_stdout, read_stderr)]
+            for t in threads:
+                t.start()
             try:
                 proc.wait(timeout=timeout_s)
             except subprocess.TimeoutExpired:
@@ -1443,12 +1554,21 @@ def run_process(argv: list[str], prompt: str, cwd: str | Path, *,
                 _kill_tree(proc)
         except KeyboardInterrupt:
             interrupted = True
-            write_log("[tagteam] interrupted (Ctrl-C) — killing process tree")
-            _kill_tree(proc)
+            if proc is not None:
+                _kill_tree(proc)
+                write_log("[tagteam] interrupted (Ctrl-C); killed process tree")
+            raise
+        except BaseException:
+            interrupted = True
+            if proc is not None:
+                _kill_tree(proc)
             raise
         finally:
+            if proc is not None and proc.poll() is not None:
+                settled()
             for t in threads:
-                t.join(timeout=5)
+                if t.ident is not None:
+                    t.join(timeout=5)
             duration_ms = int((time.monotonic() - started) * 1000)
             if not interrupted:
                 write_log(f"[tagteam] exit code {proc.returncode} "
@@ -1790,6 +1910,19 @@ class HeadlessEngine:
             break
         return result
 
+    def _no_longer_owed(self, state: dict) -> str | None:
+        """Phase 98: asked while HOLDING the slot. An agent whose runner died
+        can record its entry after the watcher read the state, and a pause can
+        arrive while the claim waits for the lock. A pause leaves `seq` alone,
+        so the turn stays owed (`slot_busy` is what the watcher retries on)."""
+        from tagteam.state import read_state
+        if self.paused():
+            self.slot_busy = {"marker": {}, "reason": "dispatch was paused"}
+            return "dispatch was paused meanwhile; the turn stays owed"
+        now = read_state(self.project_root) or {}
+        moved = [k for k in ("seq", "turn", "phase", "type", "round", "status") if now.get(k) != state.get(k)]
+        return f"the turn has moved on meanwhile ({', '.join(moved)})" if moved else None
+
     def _run_attempt(self, state: dict, ident: TurnIdentity, spec: RoleSpec,
                      attempt: int) -> TurnResult | None:
         role = spec.role
@@ -1885,6 +2018,15 @@ class HeadlessEngine:
                       f"{busy.marker.get('stem')!r}); will retry when it frees")
             return None
         self.slot_busy = None
+        try:
+            changed = self._no_longer_owed(state)
+        except BaseException:
+            release_turn_slot(claim)
+            raise
+        if changed:
+            release_turn_slot(claim)
+            self._log(f"   headless: not started: {changed}")
+            return None
         if claim.recovered_from is not None:
             self._log(f"   headless: recovered a stale turn slot (stem "
                       f"{claim.recovered_from.get('stem')!r})")
@@ -1896,7 +2038,7 @@ class HeadlessEngine:
             clear_cancel(self.project_root)
 
         def _on_spawn(pid: int) -> None:
-            update_turn_slot(claim, pid=pid, child_ident=procs.identity(pid))
+            agent_started(claim, pid)
 
         self._log(f"   headless: spawning {spec.provider} for {spec.agent_name} "
                   f"({role}) — log: {log_path}"
@@ -1913,7 +2055,9 @@ class HeadlessEngine:
             out = run_process(spec.argv, prompt, self.project_root,
                               events_path=events_path, log_path=log_path,
                               provider=spec.provider, timeout_s=timeout_s,
-                              on_spawn=_on_spawn, env=env)
+                              on_spawn=_on_spawn, env=env,
+                              before_spawn=lambda: agent_starting(claim),
+                              on_settled=lambda: agent_settled(claim))
         except SpawnError as e:
             spawn_error = str(e)
             out = RunOutput(exit_code=None, timed_out=False, duration_ms=0)
