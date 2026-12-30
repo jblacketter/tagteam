@@ -186,7 +186,7 @@ def test_a_live_three_tab_session_refuses_and_keeps_its_file(project, capsys, re
 
 @pytest.mark.parametrize("backend", ["iterm2", "terminal"])
 def test_the_printed_kill_command_reaches_the_target_not_the_cwd(tmp_path, monkeypatch, capsys, backend):
-    here, target = tmp_path / "a", tmp_path / "b project"
+    here, target = tmp_path / "a", tmp_path / "b {example} project"
     for d in (here, target):
         d.mkdir()
         (d / "tagteam.yaml").write_text(INLINE)
@@ -202,6 +202,33 @@ def test_the_printed_kill_command_reaches_the_target_not_the_cwd(tmp_path, monke
     with patch(f"tagteam.{module}.kill_session") as kill:
         assert sess.session_command(argv[2:]) == 0
     kill.assert_called_once_with(str(target.resolve()))
+
+
+@pytest.mark.parametrize("config", [INLINE, AGENTS])
+def test_a_lead_only_session_on_the_other_backend_prints_a_kill_for_the_target(tmp_path, monkeypatch, capsys, config):
+    here, target = tmp_path / "a", tmp_path / "b {example} project"
+    for d in (here, target):
+        d.mkdir()
+        (d / "tagteam.yaml").write_text(config)
+        _session_file(d, "iterm2", roles=("lead",))
+    monkeypatch.chdir(here)
+    monkeypatch.setattr(sess, "_terminal_supported", lambda: True)
+    monkeypatch.setattr("tagteam.watcher.other_live_watcher", lambda root: None)
+    with patch("tagteam.iterm._any_session_alive", return_value=True):
+        assert sess.session_command(["start", "--backend", "terminal", "--dir", str(target), "--no-launch"]) == 1
+    out = capsys.readouterr().out
+    command = out[out.index("tagteam session kill"):out.index(")\n", out.index("tagteam session kill"))]
+    with patch("tagteam.iterm.kill_session") as kill:
+        assert sess.session_command(shlex.split(command)[2:]) == 0
+    kill.assert_called_once_with(str(target.resolve()))
+
+
+@pytest.mark.parametrize("backend, driver", [("iterm2", iterm), ("terminal", terminal)])
+def test_the_drivers_own_refusal_names_the_project_too(tmp_path, capsys, backend, driver):
+    _session_file(tmp_path, backend)
+    with patch.object(driver, "_any_session_alive", return_value=True):
+        assert driver.create_session(str(tmp_path)) is False
+    assert sess.kill_command(str(tmp_path), backend) in capsys.readouterr().out
 
 
 @pytest.mark.parametrize("where", ["parent folder", "copied file"])

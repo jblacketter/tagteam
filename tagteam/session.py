@@ -246,6 +246,12 @@ ONE_WINDOW_NOTE = ("  One window (reviewer_runs: inline): no watcher and no revi
                    "\n  The lead runs the reviewer with `tagteam review`.")
 
 
+def kill_command(project_dir: str, backend: str) -> str:
+    """The command that closes this project's session, from any folder."""
+    root = str(Path(project_dir).resolve())
+    return f"tagteam session kill --backend {backend} --dir {_quote_shell_arg(root)}"
+
+
 def _one_window_blocked(project_dir: str, backend: str) -> bool:
     """True, after saying why, when something of a three-terminal session is
     still running for a project that is now set to one window. A command that
@@ -254,7 +260,6 @@ def _one_window_blocked(project_dir: str, backend: str) -> bool:
     from tagteam.tabs import _find_session_file, _read_session_file, driver_for, session_backend
 
     root = Path(project_dir).resolve()
-    kill = "tagteam session kill --backend {} --dir " + _quote_shell_arg(str(root))
     data = _read_session_file(project_dir)
     old = session_backend(project_dir) if data else None
     if old in TAB_BACKENDS_FOR_MESSAGES:
@@ -272,7 +277,7 @@ def _one_window_blocked(project_dir: str, backend: str) -> bool:
             else:
                 print(f"This project is set to one window (reviewer_runs: inline), but its three-terminal"
                       f" {label} session is still open.")
-                print(f"  Close it first, the lead's terminal included:  {kill.format(old)}")
+                print(f"  Close it first, the lead's terminal included:  {kill_command(project_dir, old)}")
             return True
     if backend == "tmux" and session_exists():
         # One session name for all projects: whose is it?
@@ -285,7 +290,7 @@ def _one_window_blocked(project_dir: str, backend: str) -> bool:
             print(f"This project is set to one window (reviewer_runs: inline), but tmux session"
                   f" '{SESSION_NAME}' is already open ({panes or '?'} pane(s), started for {whose}).")
             if ours:
-                print(f"  Close it first, the lead's pane included:  {kill.format('tmux')}")
+                print(f"  Close it first, the lead's pane included:  {kill_command(project_dir, 'tmux')}")
             else:
                 print("  Nothing was started. See what runs in it:")
                 print(f"    tmux list-panes -t {SESSION_NAME} -F '#{{pane_current_path}} #{{pane_current_command}}'")
@@ -567,8 +572,8 @@ def ensure_session(
             if other._any_session_alive(existing):
                 print(f"A live {_TAB_BACKEND_LABELS[file_backend]} session already exists"
                       f" ({_find_session_file(project_dir) or _session_file_path(project_dir)}).")
-                print(f"  Kill it first (tagteam session kill --backend {file_backend})"
-                      f" or use --backend {file_backend}.")
+                print(f"  Kill it first ({kill_command(project_dir, file_backend)})")
+                print(f"  or use --backend {file_backend}.")
                 return "error"
         stale_path = _find_session_file(project_dir) or _session_file_path(project_dir)
         print(f"Stale {label} session file (no live tabs): {stale_path}")
