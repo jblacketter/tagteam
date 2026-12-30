@@ -4,7 +4,7 @@
 - [x] Gap reproduced with the real CLIs in a scratch folder (2026-12-30)
 - [x] Plan review: approved round 3 (2026-12-30)
 - [x] Implementation (2026-12-30); see "As built"
-- [ ] Implementation review
+- [x] Implementation review: approved round 3 (2026-12-30)
 
 ## Summary
 When the process running a headless turn dies, the agent it started can go on working. Tagteam sees that
