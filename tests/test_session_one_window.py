@@ -1,6 +1,7 @@
 """Phase 100: `reviewer_runs: inline` makes `session start` open the lead only."""
 
 import json
+import shlex
 from unittest.mock import patch
 
 import pytest
@@ -111,13 +112,43 @@ def test_tmux_opens_one_pane(project, monkeypatch, launch, capsys):
     assert "tagteam review" in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("panes, outcome", [("0\n1\n2\n", "error"), ("0\n", "exists")])
-def test_tmux_session_already_there(project, monkeypatch, capsys, panes, outcome):
+def _tmux_there(monkeypatch, path, panes):
     monkeypatch.setattr(sess, "session_exists", lambda: True)
-    monkeypatch.setattr(sess, "_tmux", lambda *a, **k: type("R", (), {"stdout": panes, "returncode": 0})())
-    assert sess.ensure_session(str(project), "tmux", launch=True, attach_existing=False) == outcome
-    if outcome == "error":
-        assert "tagteam session kill --backend tmux" in capsys.readouterr().out
+    monkeypatch.setattr(sess, "_tmux", lambda *a, **k: type("R", (), {"stdout": f"{panes} {path}\n", "returncode": 0})())
+
+
+def test_tmux_three_panes_of_this_project(project, monkeypatch, capsys):
+    _tmux_there(monkeypatch, project.resolve(), 3)
+    assert sess.ensure_session(str(project), "tmux", launch=True, attach_existing=False) == "error"
+    assert "tagteam session kill --backend tmux" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("path", ["{project}", ".", ""])
+def test_tmux_one_pane_is_an_existing_session(project, monkeypatch, path):
+    _tmux_there(monkeypatch, path.format(project=project.resolve()), 1)
+    assert sess.ensure_session(str(project), "tmux", launch=True, attach_existing=False) == "exists"
+
+
+@pytest.mark.parametrize("path, panes", [
+    ("/somewhere/other project", 3), ("/somewhere/other project", 1),
+    (".", 3), ("", 3),      # started by an older tagteam, or unreadable: nobody knows whose it is
+])
+def test_tmux_session_not_known_to_be_ours_is_never_offered_for_killing(project, monkeypatch, capsys, path, panes):
+    _tmux_there(monkeypatch, path, panes)
+    assert sess.ensure_session(str(project), "tmux", launch=True, attach_existing=False) == "error"
+    out = capsys.readouterr().out
+    assert "kill" not in out and "tmux list-panes" in out
+    if path.startswith("/"):
+        assert path in out
+
+
+def test_tmux_session_records_the_absolute_project_dir(project, monkeypatch):
+    calls = []
+    monkeypatch.chdir(project)
+    monkeypatch.setattr(sess, "session_exists", lambda: False)
+    monkeypatch.setattr(sess, "_tmux", lambda *a, **k: calls.append(a))
+    assert sess.ensure_session(".", "tmux", launch=False) == "created"
+    assert calls[0][-2:] == ("-c", str(project.resolve()))
 
 
 # --- manual -----------------------------------------------------------------------
@@ -151,6 +182,43 @@ def test_a_live_three_tab_session_refuses_and_keeps_its_file(project, capsys, re
         assert sess.ensure_session(str(project), requested, launch=True) == "error"
     assert not (a.called or b.called) and path.exists()
     assert "tagteam session kill --backend iterm2" in capsys.readouterr().out
+
+
+@pytest.mark.parametrize("backend", ["iterm2", "terminal"])
+def test_the_printed_kill_command_reaches_the_target_not_the_cwd(tmp_path, monkeypatch, capsys, backend):
+    here, target = tmp_path / "a", tmp_path / "b project"
+    for d in (here, target):
+        d.mkdir()
+        (d / "tagteam.yaml").write_text(INLINE)
+        _session_file(d, backend)
+    monkeypatch.chdir(here)
+    monkeypatch.setattr(sess, "_iterm2_supported", lambda: True)
+    monkeypatch.setattr(sess, "_terminal_supported", lambda: True)
+    module = {"iterm2": "iterm", "terminal": "terminal"}[backend]
+    with patch(f"tagteam.{module}._any_session_alive", return_value=True):
+        assert sess.session_command(["start", "--backend", backend, "--dir", str(target), "--no-launch"]) == 1
+    line = next(x for x in capsys.readouterr().out.splitlines() if "tagteam session kill" in x)
+    argv = shlex.split(line[line.index("tagteam session kill"):])
+    with patch(f"tagteam.{module}.kill_session") as kill:
+        assert sess.session_command(argv[2:]) == 0
+    kill.assert_called_once_with(str(target.resolve()))
+
+
+@pytest.mark.parametrize("where", ["parent folder", "copied file"])
+def test_another_projects_session_file_is_never_offered_for_killing(tmp_path, monkeypatch, capsys, where):
+    owner = tmp_path / "owner"
+    target = owner / "nested" if where == "parent folder" else tmp_path / "target"
+    target.mkdir(parents=True)
+    (target / "tagteam.yaml").write_text(INLINE)
+    owner.mkdir(exist_ok=True)
+    path = _session_file(owner if where == "parent folder" else target)
+    path.write_text(json.dumps({**json.loads(path.read_text()), "project_dir": str(owner)}))
+    monkeypatch.setattr(sess, "_iterm2_supported", lambda: True)
+    with patch("tagteam.iterm._any_session_alive", return_value=True), patch("tagteam.iterm.create_session") as create:
+        assert sess.ensure_session(str(target), "iterm2", launch=True) == "error"
+    out = capsys.readouterr().out
+    assert not create.called and path.exists()
+    assert "kill" not in out and str(owner) in out
 
 
 def test_only_the_lead_tab_left_open_is_an_existing_session(project, monkeypatch):
