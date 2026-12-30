@@ -252,32 +252,52 @@ def kill_command(project_dir: str, backend: str) -> str:
     return f"tagteam session kill --backend {backend} --dir {_quote_shell_arg(root)}"
 
 
+def foreign_session_owner(project_dir: str) -> str | None:
+    """Whose session the project's session file is, when it is not this
+    project's: the lookup walks up to parent folders, and a file can be a copy."""
+    from tagteam.tabs import _find_session_file, _read_session_file
+
+    path = _find_session_file(project_dir)
+    if path is None:
+        return None
+    data = _read_session_file(project_dir)
+    recorded = data.get("project_dir") if isinstance(data, dict) else None
+    owners = {path.parent.resolve(), Path(recorded or path.parent).resolve()}
+    return next(iter(sorted(str(o) for o in owners - {Path(project_dir).resolve()})), None)
+
+
+def close_advice(project_dir: str, backend: str) -> str:
+    """What to print about closing the live tab session just found. The only
+    place that offers to close one: `session kill` follows the same lookup, so
+    for another project's session it would close that project's tabs."""
+    owner = foreign_session_owner(project_dir)
+    if owner:
+        return (f"  It belongs to {owner}, not to {Path(project_dir).resolve()},"
+                " so closing it is not suggested here.")
+    return f"  Close it first, the lead's terminal included:  {kill_command(project_dir, backend)}"
+
+
 def _one_window_blocked(project_dir: str, backend: str) -> bool:
     """True, after saying why, when something of a three-terminal session is
     still running for a project that is now set to one window. A command that
     closes a session is offered only for a session known to be this project's,
     and names the project: the caller may stand in another one."""
-    from tagteam.tabs import _find_session_file, _read_session_file, driver_for, session_backend
+    from tagteam.tabs import (
+        _find_session_file, _read_session_file, _session_file_path, driver_for, session_backend,
+    )
 
     root = Path(project_dir).resolve()
     data = _read_session_file(project_dir)
     old = session_backend(project_dir) if data else None
     if old in TAB_BACKENDS_FOR_MESSAGES:
-        # The file may be a parent folder's, or a copy of another project's.
-        path = _find_session_file(project_dir)
-        owners = {path.parent.resolve(), Path(data.get("project_dir") or path.parent).resolve()}
-        foreign = sorted(str(o) for o in owners - {root})
+        foreign = foreign_session_owner(project_dir)
         tabs = data.get("tabs") or {}
         others = {r: tabs[r] for r in (("lead",) if foreign else ()) + ("watcher", "reviewer") if r in tabs}
         if others and driver_for(old)._any_session_alive({"tabs": others}):
             label = _TAB_BACKEND_LABELS[old]
-            if foreign:
-                print(f"{path} records a live {label} session that belongs to {foreign[0]}, not to {root}.")
-                print("  Nothing was started. Move that file away only if you know the session is not needed.")
-            else:
-                print(f"This project is set to one window (reviewer_runs: inline), but its three-terminal"
-                      f" {label} session is still open.")
-                print(f"  Close it first, the lead's terminal included:  {kill_command(project_dir, old)}")
+            print(f"This project is set to one window (reviewer_runs: inline), but a live {label} session is"
+                  f" recorded in {_find_session_file(project_dir) or _session_file_path(project_dir)}.")
+            print(close_advice(project_dir, old))
             return True
     if backend == "tmux" and session_exists():
         # One session name for all projects: whose is it?
@@ -572,8 +592,8 @@ def ensure_session(
             if other._any_session_alive(existing):
                 print(f"A live {_TAB_BACKEND_LABELS[file_backend]} session already exists"
                       f" ({_find_session_file(project_dir) or _session_file_path(project_dir)}).")
-                print(f"  Kill it first ({kill_command(project_dir, file_backend)})")
-                print(f"  or use --backend {file_backend}.")
+                print(close_advice(project_dir, file_backend))
+                print(f"  Or use --backend {file_backend}.")
                 return "error"
         stale_path = _find_session_file(project_dir) or _session_file_path(project_dir)
         print(f"Stale {label} session file (no live tabs): {stale_path}")

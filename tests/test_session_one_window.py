@@ -216,8 +216,8 @@ def test_a_lead_only_session_on_the_other_backend_prints_a_kill_for_the_target(t
     monkeypatch.setattr("tagteam.watcher.other_live_watcher", lambda root: None)
     with patch("tagteam.iterm._any_session_alive", return_value=True):
         assert sess.session_command(["start", "--backend", "terminal", "--dir", str(target), "--no-launch"]) == 1
-    out = capsys.readouterr().out
-    command = out[out.index("tagteam session kill"):out.index(")\n", out.index("tagteam session kill"))]
+    line = next(x for x in capsys.readouterr().out.splitlines() if "tagteam session kill" in x)
+    command = line[line.index("tagteam session kill"):]
     with patch("tagteam.iterm.kill_session") as kill:
         assert sess.session_command(shlex.split(command)[2:]) == 0
     kill.assert_called_once_with(str(target.resolve()))
@@ -231,21 +231,46 @@ def test_the_drivers_own_refusal_names_the_project_too(tmp_path, capsys, backend
     assert sess.kill_command(str(tmp_path), backend) in capsys.readouterr().out
 
 
-@pytest.mark.parametrize("where", ["parent folder", "copied file"])
-def test_another_projects_session_file_is_never_offered_for_killing(tmp_path, monkeypatch, capsys, where):
-    owner = tmp_path / "owner"
+def _foreign(tmp_path, where, config, backend="iterm2", roles=("lead", "watcher", "reviewer")):
+    """A project whose session lookup finds another project's session file."""
+    owner = tmp_path / "owner {example}"
     target = owner / "nested" if where == "parent folder" else tmp_path / "target"
     target.mkdir(parents=True)
-    (target / "tagteam.yaml").write_text(INLINE)
     owner.mkdir(exist_ok=True)
-    path = _session_file(owner if where == "parent folder" else target)
+    (target / "tagteam.yaml").write_text(config)
+    path = _session_file(owner if where == "parent folder" else target, backend, roles)
     path.write_text(json.dumps({**json.loads(path.read_text()), "project_dir": str(owner)}))
-    monkeypatch.setattr(sess, "_iterm2_supported", lambda: True)
-    with patch("tagteam.iterm._any_session_alive", return_value=True), patch("tagteam.iterm.create_session") as create:
-        assert sess.ensure_session(str(target), "iterm2", launch=True) == "error"
+    return owner, target, path
+
+
+@pytest.mark.parametrize("where", ["parent folder", "copied file"])
+@pytest.mark.parametrize("config, requested", [
+    (INLINE, "iterm2"), (INLINE, "terminal"), (AGENTS, "terminal"),
+])
+@pytest.mark.parametrize("roles", [("lead",), ("lead", "watcher", "reviewer")])
+def test_another_projects_session_is_never_offered_for_killing(
+        tmp_path, monkeypatch, capsys, where, config, requested, roles):
+    owner, target, path = _foreign(tmp_path, where, config, roles=roles)
+    for name in ("_iterm2_supported", "_terminal_supported"):
+        monkeypatch.setattr(sess, name, lambda: True)
+    with patch("tagteam.iterm._any_session_alive", return_value=True), \
+         patch("tagteam.iterm.create_session") as a, patch("tagteam.terminal.create_session") as b:
+        assert sess.ensure_session(str(target), requested, launch=True) == "error"
     out = capsys.readouterr().out
-    assert not create.called and path.exists()
-    assert "kill" not in out and str(owner) in out
+    assert not (a.called or b.called) and path.exists()
+    assert "session kill" not in out and str(owner) in out
+    if config == AGENTS:
+        assert "--backend iterm2" in out        # switching backend is still a way on
+
+
+@pytest.mark.parametrize("where", ["parent folder", "copied file"])
+@pytest.mark.parametrize("backend, driver", [("iterm2", iterm), ("terminal", terminal)])
+def test_the_drivers_do_not_offer_it_either(tmp_path, capsys, where, backend, driver):
+    owner, target, path = _foreign(tmp_path, where, AGENTS, backend)
+    with patch.object(driver, "_any_session_alive", return_value=True):
+        assert driver.create_session(str(target)) is False
+    out = capsys.readouterr().out
+    assert "session kill" not in out and str(owner) in out and str(path) in out
 
 
 def test_only_the_lead_tab_left_open_is_an_existing_session(project, monkeypatch):
