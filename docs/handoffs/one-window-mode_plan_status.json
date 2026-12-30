@@ -1,0 +1,30 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 3,
+  "phase": "one-window-mode",
+  "type": "plan",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-30",
+  "baseline": {
+    "sha": "ffc923f3956c89803f97559411646e4f95617276",
+    "dirty_paths": [
+      " M docs/roadmap.md",
+      "?? docs/phases/one-window-mode.md"
+    ],
+    "captured_at": "2026-12-30T13:51:49.984221+00:00",
+    "source": "plan-init"
+  },
+  "impl_boundary": {
+    "sha": "ffc923f3956c89803f97559411646e4f95617276",
+    "dirty": {
+      "docs/roadmap.md": "b70b83e42c8d0f70707df5256d48b675b951c152d7ff74543400b3a482e12df8",
+      "docs/handoffs/one-window-mode_plan_rounds.jsonl": "bfa10d7a24f49f0c72e92d7cfc0ce5b73a29fb05b0ce8b578922fc13b8d22a42",
+      "docs/handoffs/one-window-mode_plan_status.json": "3d5696c2ac58386e4df373a229bf13fe519e709a583e6b93dace46fde01c74ed",
+      "docs/phases/one-window-mode.md": "21c9639cd3991bdd9384e485cd3b0ca868d7aa3b0c9ea6b3d4701144a52401d7"
+    },
+    "captured_at": "2026-12-30T13:55:21.082854+00:00",
+    "source": "plan-approve"
+  }
+}
