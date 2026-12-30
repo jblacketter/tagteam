@@ -303,6 +303,11 @@ Opt-in for now. Stop after 4 requests for changes.
   holds for the block of pending arbiter notes, the one the reviewer has to follow.
 - The setting is edited by hand. `tagteam config set` works on `block.key` names, and this one has no block.
 - If entries keep arriving through three prompt builds, nothing starts and the turn stays owed.
+- **A run killed while it hands the turn over** (after a recorded question's answer is stored) leaves the status file ahead of the state file
+  or the database. The next `tagteam review` finishes that, under the lock, only for the very question the stored answer belongs to, and
+  only while the state is still the one the answer was given in or the finished one. (Review, round 2.)
+- **The submission is fixed by the first check.** If anything but an `AMEND` was added before the claim, nothing starts and no answer or
+  permission is recorded. (Review, round 2.)
 - **Found on the way and fixed:** the engine's retry would have removed an operator's pause when its own was not the one in place.
 
 ### Tried with real agents

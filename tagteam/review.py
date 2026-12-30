@@ -9,6 +9,8 @@ answer is never sent twice. Every output ends with one fixed line, `review: <res
 
 from __future__ import annotations
 
+import json
+import sqlite3
 import sys
 from dataclasses import dataclass
 from pathlib import Path
@@ -53,6 +55,26 @@ def _stored_for(q: Question, rows: list[dict]) -> dict | None:
                  and r["answer"].get("born") == q.born), None)
 
 
+def _unfinished(root: str, phase: str, ctype: str, st: dict, rounds: list[dict], row: dict | None) -> bool:
+    """Did a run die inside `cycle.rearm()`, after storing `row`, the answer to a RECORDED question?
+    Then the cycle's status file is ahead of the state file, or of the database. Only what this
+    answer left behind counts: a state that is neither the one it was given in nor the finished one
+    was changed by someone else, and stays."""
+    from tagteam.cycle import FILES_ONLY, read_status
+    if row is None:
+        return False
+    a, observed = row["answer"], json.loads(row["observed_state"])
+    if a.get("event") != questions.event_of(phase, ctype, rounds[a["entries"] - 1]):
+        return False
+    in_file = read_status(phase, ctype, root, conn=FILES_ONLY) or {}
+    if (in_file.get("state"), in_file.get("ready_for")) != ("in-progress", "reviewer"):
+        return False
+    if all(st.get(k) == observed.get(k) for k in ("phase", "type", "round", "status", "result", "turn")):
+        return True
+    return (st.get("turn"), st.get("status")) == ("reviewer", "ready") \
+        and (read_status(phase, ctype, root) or {}).get("state") in ("needs-human", "escalated")
+
+
 def _gate_decided(root: str, phase: str, ctype: str, rounds: list[dict]) -> str | None:
     """Why the pre-check still stands between the submission and the reviewer, or None."""
     from tagteam import cycle, db, gatekeeper
@@ -86,12 +108,14 @@ class _Run:
     round: int = 0
     born: str = ""
     entries: int = 0
+    unfinished: bool = False        # an earlier run died while handing the turn over
 
     # -- may it start? -----------------------------------------------------
 
     def check(self) -> tuple[Question | None, dict | None]:
         """Everything that can say no. Called before the claim, to refuse cheaply, and again by
-        `commit()`, where it counts. (question to settle, its stored answer)"""
+        `commit()`, where it counts and where the submission must still be the one of the first
+        call. (question to settle, its stored answer)"""
         from tagteam import db, gatekeeper, headless as h, panel
         from tagteam.state import read_state
         st = read_state(self.root) or {}
@@ -99,6 +123,7 @@ class _Run:
         if not phase or not ctype:
             raise Stop("no active cycle")
         rounds = questions.entries(self.root, phase, ctype)
+        self._same_submission(phase, ctype, rounds)
         conn = db.connect(project_dir=self.root)
         try:
             rows = questions.answers(conn, phase, ctype)
@@ -121,7 +146,8 @@ class _Run:
             raise Stop("the reviewer is waiting for the arbiter", NEEDS_ARBITER, q)
         if pause and not own_pause:
             raise Stop(f"dispatch is {h.describe_pause(pause)}; the arbiter releases it with `tagteam resume`")
-        if not (q and q.recorded) and gatekeeper.current_submission(self.root) is None:
+        self.unfinished = _unfinished(self.root, phase, ctype, st, rounds, questions.owed(rows, rounds))
+        if not (q and q.recorded) and not self.unfinished and gatekeeper.current_submission(self.root) is None:
             raise Stop(f"it is not the reviewer's turn ({phase}_{ctype}: turn {st.get('turn') or 'none'}, "
                        f"status {st.get('status')})")
         why = _gate_decided(self.root, phase, ctype, rounds)
@@ -129,13 +155,22 @@ class _Run:
             raise Stop(why)
         if panel.load_spec(self.root).applies_to(phase, ctype):
             raise Stop("the reviewer panel is on for this cycle, and only a watcher runs it")
-        permitted = self.allow or self.answer_id or any(
-            r["delivered_ts"] is None and r["retired_ts"] is None and questions.is_live(r["answer"], rounds) for r in rows)
+        permitted = self.allow or self.answer_id or questions.owed(rows, rounds)
         if _rejections(rounds) >= MAX_REJECTIONS and not permitted:
             raise Stop(LIMIT_TEXT.format(n=_rejections(rounds)), NEEDS_ARBITER)
         self.phase, self.type, self.round = phase, ctype, questions.round_of(rounds)
         self.born, self.entries = questions.born(rounds), len(rounds)
         return q, stored
+
+    def _same_submission(self, phase: str, ctype: str, rounds: list[dict]) -> None:
+        """The first check decides what this run is for. After it only an AMEND may be added."""
+        if not self.phase:
+            return
+        now = (phase, ctype, questions.round_of(rounds), questions.born(rounds))
+        if now != (self.phase, self.type, self.round, self.born) \
+                or any(e.get("action") != "AMEND" for e in rounds[self.entries:]):
+            raise Stop(f"the submission changed while the review was starting: it was {self.phase}_{self.type} "
+                       f"r{self.round}, now {phase}_{ctype} is at r{now[2]}. Run `tagteam cycle rounds` and decide again")
 
     def commit(self) -> dict:
         """Under the writer lock, holding the slot. Storing the answer is the commit point; what
@@ -157,6 +192,8 @@ class _Run:
         self.engine.required_note = note_id
         if q and q.recorded:
             cycle.rearm(self.phase, self.type, "reviewer", self.by, self.root)
+        elif self.unfinished:
+            cycle.finish_rearm(self.phase, self.type, self.by, self.root)
         elif q and q.pause_id:
             h.clear_pause(self.root, expect=q.pause_id)
         try:
@@ -178,11 +215,10 @@ class _Run:
         rounds = questions.entries(self.root, self.phase, self.type)
         conn = db.connect(project_dir=self.root)
         try:
-            live = [r["id"] for r in questions.answers(conn, self.phase, self.type)
-                    if r["delivered_ts"] is None and r["retired_ts"] is None and questions.is_live(r["answer"], rounds)]
+            row = questions.owed(questions.answers(conn, self.phase, self.type), rounds)
         finally:
             conn.close()
-        return live[-1] if live else None
+        return row["id"] if row else None
 
     # -- what came of it ---------------------------------------------------
 
@@ -257,23 +293,34 @@ def _show(root: str, q: Question) -> list[str]:
 
 
 def _question(root: str, out) -> int:
-    """`--question`: reads only, and creates nothing."""
-    from tagteam import db, gatekeeper
+    """`--question`: reads only, and creates nothing. The database only through `connect_for_read`,
+    a cycle's status only from its file."""
+    from tagteam import db
+    from tagteam.cycle import FILES_ONLY, read_status
+    from tagteam.state import read_state
+    st = read_state(root) or {}
+    phase, ctype = st.get("phase"), st.get("type")
+    rounds = questions.entries(root, phase, ctype) if phase and ctype else []
+    rows: list[dict] = []
+    conn, _note = db.connect_for_read(project_dir=root) if rounds else (None, None)
+    if conn is not None:
+        try:
+            rows = questions.answers(conn, phase, ctype)
+        except sqlite3.Error:       # an older database has no such notes
+            pass
+        finally:
+            conn.close()
     q = questions.current(root)
-    if q is not None:
-        conn, _note = db.connect_for_read(project_dir=root)
-        if conn is not None:
-            try:
-                if _stored_for(q, questions.answers(conn, q.phase, q.type)):
-                    print(f"{q.id} is answered; `tagteam review` delivers the answer.", file=out)
-                    return 0
-            finally:
-                conn.close()
+    answered = _stored_for(q, rows) if q else questions.owed(rows, rounds)
+    if answered:
+        print(f"{q.id if q else answered['answer'].get('question')} is answered; `tagteam review` delivers the answer.", file=out)
+        return 0
+    if q:
         print("\n".join(_show(root, q)), file=out)
         return NEEDS_ARBITER
-    sub = gatekeeper.current_submission(root)
-    n = _rejections(questions.entries(root, sub.phase, sub.type)) if sub else 0
-    if n >= MAX_REJECTIONS:
+    status = (read_status(phase, ctype, root, conn=FILES_ONLY) or {}) if rounds else {}
+    n = _rejections(rounds)
+    if n >= MAX_REJECTIONS and (status.get("state"), status.get("ready_for")) == ("in-progress", "reviewer"):
         print(LIMIT_TEXT.format(n=n), file=out)
         return NEEDS_ARBITER
     print("Nothing is waiting for the arbiter.", file=out)

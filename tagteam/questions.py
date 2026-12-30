@@ -41,6 +41,11 @@ def round_of(rounds: list[dict]) -> int:
     return max((int(e.get("round") or 0) for e in rounds), default=0)
 
 
+def event_of(phase: str, ctype: str, entry: dict) -> str:
+    """What a recorded question is known by."""
+    return f"{phase}|{ctype}|{int(entry.get('round') or 0)}|{entry.get('role')}|{entry.get('action')}|{entry.get('ts')}"
+
+
 def answered_after(rounds: list[dict], n: int) -> dict | None:
     """The first reviewer entry at or after position `n`."""
     return next((e for e in rounds[n:] if e.get("role") == "reviewer"), None)
@@ -88,6 +93,12 @@ def answers(conn, phase: str, ctype: str) -> list[dict]:
     from tagteam import db
     return [{**r, "answer": a} for r in db.get_interjections(conn, phase=phase, cycle_type=ctype)
             if (a := answer_of(r)) is not None]
+
+
+def owed(rows: list[dict], rounds: list[dict]) -> dict | None:
+    """The newest stored answer that still counts and no reviewer has received."""
+    return next((r for r in reversed(rows) if r["delivered_ts"] is None and r["retired_ts"] is None
+                 and is_live(r["answer"], rounds)), None)
 
 
 def retire_ended(conn, root: str | Path, phase: str, ctype: str, ts: str) -> None:
@@ -155,7 +166,7 @@ def current(root: str | Path) -> Question | None:
     base = dict(phase=phase, type=ctype, round=round_of(rounds), born=born(rounds), entries=len(rounds))
     if status.get("state") in ("needs-human", "escalated"):
         e = rounds[-1]
-        return Question(event=f"{phase}|{ctype}|{base['round']}|{e.get('role')}|{e.get('action')}|{e.get('ts')}",
+        return Question(event=event_of(phase, ctype, e),
                         recorded=True, text=str(e.get("content") or ""), action=str(e.get("action") or ""),
                         ts=str(e.get("ts") or ""), agent=str(e.get("updated_by") or ""), **base)
     try:

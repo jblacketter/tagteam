@@ -681,11 +681,19 @@ def rearm(phase: str, cycle_type: str, ready_for: str, by: str,
         status["state"] = "in-progress"
         status["ready_for"] = ready_for
         sp = _status_path(phase, cycle_type, project_dir)
-        sp.write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
-        _derive_top_level_state(phase, cycle_type, project_dir, updated_by=by)
-        _shadow_db_after_cycle_write(project_dir, phase, cycle_type)
-        _auto_export_cycle_md(project_dir, phase, cycle_type)
+        tmp = sp.with_name(sp.name + ".tmp")        # whole or not at all: `finish_rearm` starts from it
+        tmp.write_text(json.dumps(status, indent=2) + "\n", encoding="utf-8")
+        tmp.replace(sp)
+        finish_rearm(phase, cycle_type, by, project_dir)
     return status
+
+
+def finish_rearm(phase: str, cycle_type: str, by: str, project_dir: str = ".") -> None:
+    """What follows the status file in `rearm()`. Repeatable: Phase 99 calls it again when a run
+    died in between. Caller holds the writer lock."""
+    _derive_top_level_state(phase, cycle_type, project_dir, updated_by=by)
+    _shadow_db_after_cycle_write(project_dir, phase, cycle_type)
+    _auto_export_cycle_md(project_dir, phase, cycle_type)
 
 
 _CYCLE_STATE_TO_TOP_LEVEL = {
