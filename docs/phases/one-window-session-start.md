@@ -28,7 +28,7 @@ two spare tabs: the watcher that `session start` launches makes `tagteam review`
 `ensure_session()` checks before any backend runs, in this order: the setting's value, a live watcher or reviewer tab from the
 session file, more than one pane in the tmux session, a live watcher (`watcher.other_live_watcher`, which does not count a
 running `tagteam review`). A command that closes a session is printed only when the session is known to be this project's, and
-carries `--dir` (review, round 1): a session file of a parent folder or of another project, and a tmux session whose folder is another's or
+carries `--dir` (review, rounds 1 to 3; `session.close_advice()`, used with and without the setting): a session file of a parent folder or of another project, and a tmux session whose folder is another's or
 unknown, are refused without one. tmux sessions now record the absolute project folder; older ones recorded `.`. A session with only the lead's tab still open is an existing session, as before.
 
 ## Files

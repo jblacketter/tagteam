@@ -271,9 +271,9 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
     existing = _read_session_file(project_dir)
     if existing:
         if _any_session_alive(existing):
-            print(f"Session file already exists: {_session_file_path(project_dir)}")
-            from tagteam.session import kill_command
-            print(f"  Kill first:  {kill_command(project_dir, 'terminal')}")
+            print(f"Session file already exists: {_find_session_file(project_dir) or _session_file_path(project_dir)}")
+            from tagteam.session import close_advice
+            print(close_advice(project_dir, "terminal"))
             return False
         stale_path = _find_session_file(project_dir) or _session_file_path(project_dir)
         print(f"Stale session file found (no live Terminal.app windows): {stale_path}")
