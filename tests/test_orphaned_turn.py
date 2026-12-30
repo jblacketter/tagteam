@@ -204,10 +204,14 @@ class TestProbes:
     @pytest.mark.parametrize("a,b,want", [
         ("utc:5:Wed Dec 30 12:00:00 2026", "utc:5:Wed Dec 30 12:00:00 2026", True),
         ("utc:5:Wed Dec 30 12:00:00 2026", "utc:5:Wed Dec 30 12:01:00 2026", False),
-        ("ticks:ab-1:5:77", "ticks:ab-1:5:78", False), ("win:5:1", "win:5:1", True),
-        ("ticks:ab-1:5:77", "utc:5:Wed Dec 30 12:00:00 2026", None),
+        ("ticks:01234567-89ab-cdef-0123-456789abcdef:5:77", "ticks:01234567-89ab-cdef-0123-456789abcdef:5:78", False), ("win:5:1", "win:5:1", True),
+        ("ticks:01234567-89ab-cdef-0123-456789abcdef:5:77", "utc:5:Wed Dec 30 12:00:00 2026", None),
         (None, None, None), ("", "", None), ("5:Wed Dec 30", "5:Wed Dec 30", None), ("utc:5:", "utc:5:", None),
-        ("ticks:ab-1:5:", "ticks:ab-1:5:", None), (None, "win:5:1", None), (7, 7, None)])
+        ("ticks:01234567-89ab-cdef-0123-456789abcdef:5:", "ticks:01234567-89ab-cdef-0123-456789abcdef:5:", None), (None, "win:5:1", None), (7, 7, None),
+        ("utc:6:Wed Dec 30 12:00:00 2026", "utc:5:Wed Dec 30 12:01:00 2026", None), ("win:6:1", "win:5:2", None),
+        ("utc:5:bad", "utc:5:Wed Dec 30 12:00:00 2026", None), ("utc:5:Wed Feb 31 12:00:00 2026", "utc:5:Wed Dec 30 12:00:00 2026", None),
+        ("utc:5:Wed Dec 30 25:00:00 2026", "utc:5:Wed Dec 30 12:00:00 2026", None), ("win:5:1\n", "win:5:2", None),
+        ("ticks:ab-1:5:77", "ticks:01234567-89ab-cdef-0123-456789abcdef:5:77", None)])
     def test_only_well_formed_values_match_or_differ(self, a, b, want):
         assert procs.same_process(a, b) is want
 
@@ -234,7 +238,7 @@ class TestProbes:
         monkeypatch.setattr(procs.sys, "platform", "linux")
         monkeypatch.setattr(procs, "_run", lambda *a, **k: "Wed Dec 30 12:00:00 2026")
         real = Path.read_text
-        files = {"/proc/sys/kernel/random/boot_id": "ab-1\n", "/proc/42/stat": "42 (a b) c) " + " ".join(["S"] + ["0"] * 18 + ["777", "1"])}
+        files = {"/proc/sys/kernel/random/boot_id": "01234567-89ab-cdef-0123-456789abcdef\n", "/proc/42/stat": "42 (a b) c) " + " ".join(["S"] + ["0"] * 18 + ["777", "1"])}
 
         def read(self, *a, **k):
             if str(self).startswith("/proc"):
@@ -243,7 +247,7 @@ class TestProbes:
                 return files[str(self)]
             return real(self, *a, **k)
         monkeypatch.setattr(Path, "read_text", read)
-        assert procs.start_id(42) == "ticks:ab-1:42:777"
+        assert procs.start_id(42) == "ticks:01234567-89ab-cdef-0123-456789abcdef:42:777"
         assert procs.start_id(43) is None
 
 
@@ -265,6 +269,50 @@ class TestWhoHolds:
             assert held is (want in ("alive", "unknown")) and orphan == (want if held else None), m
             assert not held or "cancel-turn" in why
             assert h.slot_hold({**m, "watcher_pid": os.getpid(), "watcher_ident": procs.identity(os.getpid())})[::2] == (True, None)
+
+    def test_damaged_evidence_holds(self, sleeper):
+        pid, start = sleeper.pid, procs.start_id(sleeper.pid)
+        for over in ({"child_start": f"utc:{pid}:bad"}, {"child_start": start.replace(f":{pid}:", f":{pid + 1}:")},
+                     {"child_start": start[:-1]}, {"child_start": 7}, {"pid": str(pid)}, {"pid": 0}, {"pid": True}):
+            m = {"kind": "cycle", "pid": pid, "child_start": start, "abandoned": True, "watcher_pid": os.getpid(), **over}
+            assert h.slot_hold(m)[::2] == (True, "unknown"), over
+
+    def test_an_unverified_runner_does_not_vouch_for_its_agent(self, sleeper):
+        me, child = os.getpid(), {"pid": sleeper.pid, "child_start": procs.start_id(sleeper.pid)}
+        sure = {"watcher_pid": me, "watcher_start": procs.start_id(me)}
+        for owner, agent, want in [
+            (sure, child, None), (sure, {"spawning": True}, None),
+            ({"watcher_pid": me}, child, "alive"), ({"watcher_pid": me}, {"pid": sleeper.pid}, "unknown"),
+            ({"watcher_pid": me}, {"spawning": True}, "unknown"), ({}, child, "alive"),
+            ({"watcher_pid": me}, {"pid": None}, None), ({"watcher_pid": me}, {"pid": None, "kind": "gate"}, None),
+            ({"watcher_pid": me}, {"pid": _dead()}, None)]:
+            assert h.slot_hold({"kind": "cycle", **owner, **agent})[::2] == (True, want), (owner, agent)
+
+    @pytest.mark.parametrize("how", ["denied", "damaged", "a list"])
+    def test_a_record_that_cannot_be_read_holds(self, project, monkeypatch, how):  # noqa: F811
+        _write(project, watcher_pid=_dead(), pid=None)
+        p, real = h.inflight_path(project), Path.read_text
+        if how == "denied":
+            def read(self, *a, **k):
+                if self.name == p.name and self.exists():
+                    raise PermissionError(13, "Permission denied")
+                return real(self, *a, **k)
+            monkeypatch.setattr(Path, "read_text", read)
+        else:
+            p.write_text("{" if how == "damaged" else "[]")
+        before = p.read_bytes()
+        st = h.slot_status(project)
+        assert st["held"] and st["orphan"] == "unknown" and "cannot be read" in st["reason"]
+        with pytest.raises(h.SlotBusy):
+            _claim(project)
+        f = capi.status_facts(project)
+        assert f["inflight"]["liveness"] == "lost" and "cannot be read" in capi.headline(f)["text"]
+        rc, out = _cancel(project)
+        assert rc == 1 and "cannot be read" in out and "--clear-record" in out
+        assert _cancel(project, "--expect", "A", "--clear-record")[0] == 1
+        assert p.read_bytes() == before
+        assert _cancel(project, "--expect", f["inflight"]["owner_token"], "--clear-record")[0] == 0 and not p.exists()
+        assert h.slot_status(project)["held"] is False
 
     def test_markers_carry_both_kinds_of_identity(self, project):  # noqa: F811
         c = _claim(project)
@@ -398,6 +446,15 @@ class TestCancelTurn:
         assert _cancel(project, "--clear-record")[0] == 0 and h.read_inflight(project) is None
         assert sleeper.poll() is None
 
+    def test_an_unverified_runner_is_not_signalled_and_the_way_out_is_named(self, project, sleeper):  # noqa: F811
+        m = _write(project, watcher_pid=os.getpid(), pid=sleeper.pid, child_start=procs.start_id(sleeper.pid))
+        for op in ([], ["--clear-record"]):
+            rc, out = _cancel(project, *op)
+            assert rc == 1 and h.read_inflight(project) == m and sleeper.poll() is None
+        assert f"pid {sleeper.pid} ends" in out and "stop it yourself" in out
+        sleeper.kill(); sleeper.wait()
+        assert _cancel(project, "--clear-record")[0] == 0 and h.read_inflight(project) is None
+
     def test_a_live_runner_keeps_its_record(self, project):  # noqa: F811
         c = _claim(project)
         for op in ([], ["--clear-record"]):
@@ -472,13 +529,16 @@ class TestTerminalWatchers:
         return p
 
     @pytest.mark.parametrize("status", ["ready", "done"])
-    @pytest.mark.parametrize("known", [True, False])
+    @pytest.mark.parametrize("known", [True, False, "runner unknown", "unreadable"])
     def test_holds_then_hands_over_once(self, project, sleeper, status, known):  # noqa: F811
         _init_cycle(project)
         if status == "done":
             st = read_state(str(project)); st.update(status="done", result="approved", turn=None)
             write_state(st, str(project))
-        _write(project, watcher_pid=_dead(), pid=sleeper.pid, child_start=procs.start_id(sleeper.pid) if known else None)
+        _write(project, watcher_pid=os.getpid() if known == "runner unknown" else _dead(), pid=sleeper.pid,
+               child_start=procs.start_id(sleeper.pid) if known else None)
+        if known == "unreadable":
+            h.inflight_path(project).write_text("{")
         p = self._proc(project)
         with patch("tagteam.watcher.send_iterm_command", return_value=True) as send, patch("tagteam.watcher.notify_macos") as note:
             for _ in range(3):
@@ -486,6 +546,8 @@ class TestTerminalWatchers:
             send.assert_not_called()
             assert sum("cancel-turn" in str(c) for c in note.call_args_list) == 1
             sleeper.kill(); sleeper.wait()
+            if known == "unreadable":
+                assert _cancel(project, "--clear-record")[0] == 0
             p.tick(read_state(str(project))); p.tick(read_state(str(project)))
             assert send.call_count == 1
             assert ("implement it now" in send.call_args[0][1]) == (status == "done")
@@ -504,6 +566,29 @@ class TestTerminalWatchers:
             send.assert_not_called()
             p.tick(read_state(str(project)))
             assert send.call_count == 1 and send.call_args[0][0] == "ls"
+
+    @pytest.mark.parametrize("record", ["gone", "stale", "never seen"])
+    def test_an_approval_under_a_new_seq_waits_for_the_resume(self, project, sleeper, record):  # noqa: F811
+        """It approved before it was stopped, between two ticks of the watcher."""
+        _init_cycle(project)
+        p = self._proc(project)
+        with patch("tagteam.watcher.send_iterm_command", return_value=True) as send, patch("tagteam.watcher.notify_macos"):
+            if record != "never seen":
+                _write(project, watcher_pid=_dead(), pid=sleeper.pid, child_start=procs.start_id(sleeper.pid))
+                p.tick(read_state(str(project)))
+            h.write_pause(project, {"reason": "leftover turn stopped by greg"})
+            from tagteam import cycle
+            cycle.add_round("feat-x", "plan", "reviewer", "APPROVE", 1, "ok", str(project), updated_by="Codex")
+            sleeper.kill(); sleeper.wait()
+            if record == "gone":
+                h.inflight_path(project).unlink()
+            for _ in range(3):
+                p.tick(read_state(str(project)))
+            send.assert_not_called()
+            h.clear_pause(project)
+            for _ in range(3):
+                p.tick(read_state(str(project)))
+            assert send.call_count == 1 and "implement it now" in send.call_args[0][1]
 
     def test_a_held_approval_does_not_slip_past_the_pause(self, project, sleeper):  # noqa: F811
         _init_cycle(project)
@@ -589,3 +674,15 @@ class TestCockpit:
           RESULT.posts = POSTS.filter(function (p) { return p.path === '/api/cancel-turn'; }).map(function (p) { return p.body; });
         """ % (json.dumps(button), json.dumps(button)), setup)
         assert r["offered"] and r["posts"] == [{"expect": "A", "op": op, "dry_run": True}, {"expect": "A", "op": op}]
+
+    def test_an_unreadable_record_can_be_cleared_from_the_page(self, page):  # noqa: F811
+        setup = ("NETWORK['/api/now'].inflight = { unreadable: 'Permission denied', stem: 'inflight.json', liveness: 'lost',"
+                 " orphan: 'unknown', owner_token: 'unreadable-1', age_s: null, pid_alive: null };"
+                 "NETWORK['/api/now'].headline = { state: 'turn-lost', tone: 'danger', text: 'The record cannot be read', role: null };")
+        r = page("""
+          var b = [].filter.call(document.querySelectorAll('button'), function (b) { return b.textContent === 'Clear the record' && b.offsetParent; })[0];
+          RESULT.text = b.closest('.card').textContent; b.click(); await wait(); $('confirm-ok').click(); await wait();
+          RESULT.posts = POSTS.filter(function (p) { return p.path === '/api/cancel-turn' && !p.body.dry_run; }).map(function (p) { return p.body; });
+        """, setup)
+        assert "Permission denied" in r["text"] and "clearing stops nothing" in r["text"] and "undefined" not in r["text"]
+        assert r["posts"] == [{"expect": "unreadable-1", "op": "clear"}]

@@ -94,8 +94,8 @@ class TestTurnSlot:
         # live pid, recorded identity definitively different → recovered
         h.inflight_path(root).write_text(json.dumps(
             {"stem": "reuse", "watcher_pid": os.getpid(), "watcher_ident": "definitely-not-me", "pid": None,
-             "watcher_start": {"darwin": "utc:1:Fri Jan 1 00:00:00 1999", "win32": "win:1:1"}.get(
-                 sys.platform, "ticks:ab-1:1:1")}),
+             "watcher_start": {"darwin": f"utc:{os.getpid()}:Fri Jan 1 00:00:00 1999", "win32": f"win:{os.getpid()}:1"}.get(
+                 sys.platform, f"ticks:01234567-89ab-cdef-0123-456789abcdef:{os.getpid()}:1")}),
             encoding="utf-8")
         c = h.claim_turn_slot(root, kind="cycle", role="lead",
                               fields={"stem": "new2", "watcher_pid": os.getpid(),

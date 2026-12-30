@@ -19,6 +19,7 @@ import re
 import signal
 import subprocess
 import sys
+from datetime import datetime
 from pathlib import Path
 
 _TIMEOUT = 5
@@ -146,7 +147,26 @@ def probe(pid: int) -> str:
     return UNKNOWN
 
 
-_START_ID = re.compile(r"(?:(utc):\d+:\S[^\n]*|(ticks):[0-9a-fA-F-]+:\d+:\d+|(win):\d+:\d+)\Z")
+_MONTHS = "Jan Feb Mar Apr May Jun Jul Aug Sep Oct Nov Dec".split()
+_START_ID = re.compile(
+    r"(?P<utc>utc):(?P<up>[1-9]\d*):(?:Mon|Tue|Wed|Thu|Fri|Sat|Sun) (?P<mon>" + "|".join(_MONTHS) + r") (?P<day>\d{1,2}) "
+    r"(?P<h>\d\d):(?P<m>\d\d):(?P<s>\d\d) (?P<y>\d{4})"
+    r"|(?P<ticks>ticks):[0-9a-fA-F]{8}(?:-[0-9a-fA-F]{4}){3}-[0-9a-fA-F]{12}:(?P<tp>[1-9]\d*):\d+"
+    r"|(?P<win>win):(?P<wp>[1-9]\d*):\d+", re.ASCII)
+
+
+def _parse_start(value) -> tuple[str, str] | None:
+    """(tag, pid) of a complete `start_id`, or None. A damaged one proves
+    nothing: read as "another start" it would declare a living process dead."""
+    m = _START_ID.fullmatch(value) if isinstance(value, str) else None
+    if m is None:
+        return None
+    if m["utc"]:
+        try:
+            datetime(int(m["y"]), _MONTHS.index(m["mon"]) + 1, int(m["day"]), int(m["h"]), int(m["m"]), int(m["s"]))
+        except ValueError:
+            return None
+    return (m["utc"] or m["ticks"] or m["win"]), (m["up"] or m["tp"] or m["wp"])
 
 
 def start_id(pid: int) -> str | None:
@@ -169,16 +189,15 @@ def start_id(pid: int) -> str | None:
     else:
         out = _run(["ps", "-o", "lstart=", "-p", str(pid)], env={**os.environ, "TZ": "UTC0", "LC_ALL": "C"})
         got = f"utc:{pid}:{' '.join(out.split())}" if out and out.strip() else None
-    return got if got and _START_ID.match(got) else None
+    return got if _parse_start(got) else None
 
 
 def same_process(recorded, now) -> bool | None:
     """True when both are the same `start_id`, False when both are well-formed,
-    carry the same tag and differ, None for anything else. Two missing values
-    are None, not a match."""
-    a = _START_ID.match(recorded) if isinstance(recorded, str) else None
-    b = _START_ID.match(now) if isinstance(now, str) else None
-    if a is None or b is None or a.lastindex != b.lastindex:
+    name the same pid in the same form and differ, None for anything else. Two
+    missing values are None, not a match."""
+    a, b = _parse_start(recorded), _parse_start(now)
+    if a is None or a != b:
         return None
     return recorded == now
 

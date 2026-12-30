@@ -1110,6 +1110,30 @@ def read_inflight(project_root: str | Path) -> dict | None:
         return None
 
 
+def load_inflight(project_root: str | Path) -> dict | None:
+    """The marker for whoever DECIDES something about the slot. None only when
+    there certainly is none. One that is there but cannot be read comes back
+    as `{"unreadable": why}`, which holds the slot like an agent that cannot be
+    verified; `read_inflight` (logs, tails) calls both of these None."""
+    p = inflight_path(project_root)
+    try:
+        m = json.loads(p.read_text(encoding="utf-8"))
+        if isinstance(m, dict):
+            return m
+        why = "it is not a record"
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+    except OSError as e:
+        why = e.strerror or type(e).__name__
+    except ValueError:
+        why = "its content is damaged"
+    try:
+        stamp = p.lstat().st_mtime_ns
+    except OSError:
+        stamp = "?"
+    return {"unreadable": why, "owner_token": f"unreadable-{stamp}"}
+
+
 # ---------------------------------------------------------------------------
 # Turn slot (Phase 37): ONE atomic owner of `.tagteam/turns/inflight.json`
 # ---------------------------------------------------------------------------
@@ -1202,10 +1226,12 @@ AGENT_NONE, AGENT_GONE, AGENT_ALIVE, AGENT_UNKNOWN = "none", "gone", "alive", "u
 
 def slot_agent_state(marker: dict) -> tuple[str, str]:
     """(none | gone | alive | unknown, reason) for the agent a marker records."""
+    if marker.get("unreadable"):
+        return AGENT_UNKNOWN, f"the record of the current turn cannot be read ({marker['unreadable']})"
     if marker.get("kind") == SLOT_KIND_GATE:
         return AGENT_NONE, "a pre-check starts no agent"
     pid = marker.get("pid")
-    if not isinstance(pid, int) or pid <= 0:
+    if pid is None:
         if marker.get("spawning"):
             return AGENT_UNKNOWN, "an agent was being started and its pid was never recorded"
         return AGENT_NONE, "no agent was started"
@@ -1219,16 +1245,22 @@ def slot_agent_state(marker: dict) -> tuple[str, str]:
 
 def slot_hold(marker: dict) -> tuple[bool, str, str | None]:
     """(held, reason, orphan): the ONE rule for whether a marker holds the
-    slot. `orphan` is `alive` or `unknown` when the runner is gone but its
-    agent holds the turn, else None."""
+    slot. `orphan` is `alive` or `unknown` when an agent may hold the turn
+    without a runner: the runner is gone, or cannot be verified. It is None
+    under a runner that is certainly there."""
+    if marker.get("unreadable"):
+        return True, (f"{slot_agent_state(marker)[1]}, so an agent may still be working; "
+                      "`tagteam cancel-turn` says how to clear it"), AGENT_UNKNOWN
     gone, why = slot_owner_gone(marker)
     if marker.get("abandoned") is True:
         gone, why = True, "the runner gave this turn up"
-    if not gone:
+    if not gone and slot_owner_confirmed(marker):
         return True, why, None
     agent, awhy = slot_agent_state(marker)
     if agent in (AGENT_NONE, AGENT_GONE):
-        return False, why, None
+        return not gone, why, None
+    if not gone:
+        return True, f"{why}, and {awhy}; `tagteam cancel-turn` says what to do", agent
     then = ("the turn goes on when it ends; to stop it: `tagteam cancel-turn`" if agent == AGENT_ALIVE
             else "`tagteam cancel-turn` says how to clear it")
     return True, f"{why}, but {awhy}; {then}", agent
@@ -1237,7 +1269,7 @@ def slot_hold(marker: dict) -> tuple[bool, str, str | None]:
 def slot_status(project_root: str | Path) -> dict:
     """{'held': bool, 'marker': dict|None, 'reason': str, 'orphan': str|None}
     A read-only view with the same recovery rule the claim uses."""
-    m = read_inflight(project_root)
+    m = load_inflight(project_root)
     if m is None:
         return {"held": False, "marker": None, "reason": "free", "orphan": None}
     held, why, orphan = slot_hold(m)
@@ -1301,7 +1333,7 @@ def claim_turn_slot(project_root: str | Path, *, kind: str, role: str,
     marker = {"child_start": None, "spawning": False, "watcher_start": procs.start_id(fields.get("watcher_pid")),
               **fields}
     with writer_lock(root):
-        cur = read_inflight(root)
+        cur = load_inflight(root)
         recovered = None
         if cur is not None:
             held, why, _ = slot_hold(cur)
