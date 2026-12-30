@@ -199,8 +199,9 @@ def _arrange_windows(window_ids: list[int]) -> None:
             return
 
 
-def _create_role_windows(abs_dir: str, was_running: bool) -> dict[str, int] | None:
-    """Open the three role windows per the deterministic accounting rule.
+def _create_role_windows(abs_dir: str, was_running: bool,
+                         roles: tuple[str, ...] = _ROLES) -> dict[str, int] | None:
+    """Open one window per role in ``roles`` (the lead first) per the deterministic accounting rule.
 
     Returns {role: window_id} or None after printing an error (windows we
     created are closed again). Never targets or closes a pre-existing window
@@ -241,7 +242,7 @@ def _create_role_windows(abs_dir: str, was_running: bool) -> dict[str, int] | No
         created.append(new[0])
         seen.add(new[0])
 
-    for role in ("watcher", "reviewer"):
+    for role in roles[1:]:
         _do_script(cd_cmd, None)
         after = _window_ids()
         new = [w for w in after if w not in seen]
@@ -258,7 +259,8 @@ def _create_role_windows(abs_dir: str, was_running: bool) -> dict[str, int] | No
 
 
 def create_session(project_dir: str, launch: bool = False) -> bool:
-    """Create three Terminal.app windows: Lead, Watcher, Reviewer.
+    """Create three Terminal.app windows: Lead, Watcher, Reviewer (the lead's
+    alone with `reviewer_runs: inline`).
 
     Each window cd's to project_dir. Tab ttys (the session ids) and window
     ids are saved to .handoff-session.json for the watcher to discover.
@@ -309,8 +311,11 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
     except RuntimeError:
         pass
 
+    from tagteam.session import ONE_WINDOW_NOTE, session_roles
+    roles = session_roles(project_dir)
+
     try:
-        windows = _create_role_windows(abs_dir, was_running)
+        windows = _create_role_windows(abs_dir, was_running, roles)
     except RuntimeError as e:
         print(f"Error creating Terminal.app session: {e}")
         return False
@@ -319,20 +324,20 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
 
     ttys: dict[str, str] = {}
     try:
-        for role in _ROLES:
+        for role in roles:
             ttys[role] = _tty_of_window(windows[role])
     except RuntimeError as e:
         _close_windows(list(windows.values()))
         print(f"Error creating Terminal.app session: {e}")
         return False
-    if len(set(ttys.values())) != 3 or not all(ttys.values()):
+    if len(set(ttys.values())) != len(roles) or not all(ttys.values()):
         _close_windows(list(windows.values()))
         print(f"Unexpected response from Terminal.app: ttys {ttys}")
         return False
 
-    for role in _ROLES:
+    for role in roles:
         _set_title(windows[role], _ROLE_TITLES[role])
-    _arrange_windows([windows[r] for r in _ROLES])
+    _arrange_windows([windows[r] for r in roles])
 
     session_data = {
         "backend": "terminal",
@@ -340,7 +345,7 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
         "project_dir": abs_dir,
         "tabs": {
             role: {"session_id": ttys[role], "window_id": windows[role]}
-            for role in _ROLES
+            for role in roles
         },
     }
     _write_session_file(project_dir, session_data)
@@ -356,10 +361,12 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
         )
 
         write_text_to_session(ttys["lead"], lead_cmd)
-        write_text_to_session(ttys["reviewer"], reviewer_cmd)
-        write_text_to_session(ttys["watcher"], _watcher_command(project_dir, "terminal"))
+        if "reviewer" in roles:
+            write_text_to_session(ttys["reviewer"], reviewer_cmd)
+        if "watcher" in roles:
+            write_text_to_session(ttys["watcher"], _watcher_command(project_dir, "terminal"))
         print("  Waiting for agents to start before priming...")
-        for role in ("lead", "reviewer"):
+        for role in [r for r in ("lead", "reviewer") if r in roles]:
             sid = ttys[role]
             wait_for_agent_ready(
                 lambda sid=sid: get_session_contents(sid, last_n_lines=AGENT_READY_TAIL_LINES),
@@ -368,9 +375,12 @@ def create_session(project_dir: str, launch: bool = False) -> bool:
             write_text_to_session(sid, PRIME_MESSAGE)
 
     launched = " (launched)" if launch else ""
-    print(f"Created Terminal.app session with 3 windows{launched}:")
+    print(f"Created Terminal.app session with {len(roles)} window{'s' if len(roles) > 1 else ''}{launched}:")
     print()
-    if launch:
+    if len(roles) == 1:
+        print(f"  Lead - {lead_cmd if launch else 'start your lead agent here'}")
+        print(ONE_WINDOW_NOTE)
+    elif launch:
         print(f"  Window 1: Lead     - {lead_cmd}")
         print("  Window 2: Watcher  - running")
         print(f"  Window 3: Reviewer - {reviewer_cmd}")

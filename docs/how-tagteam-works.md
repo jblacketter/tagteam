@@ -49,7 +49,9 @@ tagteam review --answer q-1a2b3c4d --by greg "Use SQLite."   # deliver the arbit
 tagteam review --allow-one-more --by greg      # one more after 4 requests for changes in a cycle
 ```
 
-The lead runs it in the background after each submission and acts on the exit code: 0 approved, 10 changes requested, 20 the arbiter is needed, 1 failed, 2 refused (nothing was started).
+With the setting, `tagteam session start` (and `quickstart`) opens **only the lead's terminal**, on every backend, and starts no watcher. It refuses, and says what to close, while a watcher runs for the project or its three-terminal session is still open. A value other than `inline` or `terminal` is refused too, so a typo does not quietly open three terminals.
+
+The lead runs `tagteam review` in the background after each submission and acts on the exit code: 0 approved, 10 changes requested, 20 the arbiter is needed, 1 failed, 2 refused (nothing was started).
 
 - **Questions** are shown whole, also one the reviewer only said without recording it. The id belongs to that question on that submission: an answer to an older one is refused, not delivered to the wrong place. An answer is stored once, before the reviewer starts, so a failed start does not lose it.
 - **What was only said is never a verdict**, not even "approved".

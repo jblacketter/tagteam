@@ -231,6 +231,56 @@ def _read_launch_commands(project_dir: str | None) -> tuple[str, str] | None:
         return None
 
 
+def session_roles(project_dir: str | None) -> tuple[str, ...]:
+    """The terminals a session has. Phase 100: with `reviewer_runs: inline` the
+    lead's own session runs the reviewer (`tagteam review`), which refuses
+    while a watcher runs, so there is a lead and nothing else."""
+    from tagteam.config import read_config, reviewer_runs_inline
+
+    if reviewer_runs_inline(read_config(Path(project_dir or ".") / "tagteam.yaml")):
+        return ("lead",)
+    return ("lead", "watcher", "reviewer")
+
+
+ONE_WINDOW_NOTE = ("  One window (reviewer_runs: inline): no watcher and no reviewer terminal."
+                   "\n  The lead runs the reviewer with `tagteam review`.")
+
+
+def _one_window_blocked(project_dir: str, backend: str) -> bool:
+    """True, after saying why, when something of a three-terminal session is
+    still running for a project that is now set to one window."""
+    from tagteam.tabs import _read_session_file, driver_for, session_backend
+
+    data = _read_session_file(project_dir)
+    old = session_backend(project_dir) if data else None
+    if old in TAB_BACKENDS_FOR_MESSAGES:
+        tabs = data.get("tabs") or {}
+        others = {r: tabs[r] for r in ("watcher", "reviewer") if r in tabs}
+        if others and driver_for(old)._any_session_alive({"tabs": others}):
+            print(f"This project is set to one window (reviewer_runs: inline), but its three-terminal"
+                  f" {_TAB_BACKEND_LABELS[old]} session is still open.")
+            print(f"  Close it first, the lead's terminal included:  tagteam session kill --backend {old}")
+            return True
+    if backend == "tmux" and session_exists():
+        panes = _tmux("list-panes", "-t", f"{SESSION_NAME}:0", "-F", "#{pane_index}", check=False)
+        if len((panes.stdout or "").split()) > 1:
+            print(f"This project is set to one window (reviewer_runs: inline), but tmux session"
+                  f" '{SESSION_NAME}' has more than one pane.")
+            print("  Close it first, the lead's pane included:  tagteam session kill --backend tmux")
+            return True
+
+    from tagteam.watcher import other_live_watcher
+
+    watcher = other_live_watcher(str(Path(project_dir).resolve()))
+    if watcher:
+        pid = watcher.get("pid")
+        print(f"This project is set to one window (reviewer_runs: inline), but a watcher is running"
+              f" for it (pid {pid}, {watcher.get('mode') or '?'}).")
+        print(f"  `tagteam review` refuses while it runs. Stop it first:  kill {pid}")
+        return True
+    return False
+
+
 def _quote_shell_arg(value: str) -> str:
     """Quote one command argument for the user's shell."""
     if sys.platform.startswith("win"):
@@ -282,7 +332,8 @@ def _watcher_command(project_dir: str | None, mode: str) -> str:
 
 
 def create_tmux_session(project_dir: str | None = None, launch: bool = False) -> bool:
-    """Create a tmux session with lead, watcher, and reviewer panes."""
+    """Create a tmux session with lead, watcher, and reviewer panes (the lead's
+    alone with `reviewer_runs: inline`)."""
     if session_exists():
         print(f"Session '{SESSION_NAME}' already exists.")
         print(f"  Attach: tmux attach -t {SESSION_NAME}")
@@ -295,15 +346,19 @@ def create_tmux_session(project_dir: str | None = None, launch: bool = False) ->
     lead_title = f"{names[0]} (Lead)" if names[0] else "Lead"
     reviewer_title = f"{names[1]} (Reviewer)" if names[1] else "Reviewer"
 
+    one_window = session_roles(project_dir) == ("lead",)
+
     try:
         _tmux("new-session", "-d", "-s", SESSION_NAME, "-n", "handoff", "-c", start_dir)
-        _tmux("split-window", "-h", "-t", f"{SESSION_NAME}:0.0", "-c", start_dir)
-        _tmux("split-window", "-h", "-t", f"{SESSION_NAME}:0.1", "-c", start_dir)
-        _tmux("select-layout", "-t", f"{SESSION_NAME}:0", "even-horizontal")
+        if not one_window:
+            _tmux("split-window", "-h", "-t", f"{SESSION_NAME}:0.0", "-c", start_dir)
+            _tmux("split-window", "-h", "-t", f"{SESSION_NAME}:0.1", "-c", start_dir)
+            _tmux("select-layout", "-t", f"{SESSION_NAME}:0", "even-horizontal")
 
         _tmux("select-pane", "-t", f"{SESSION_NAME}:0.0", "-T", lead_title)
-        _tmux("select-pane", "-t", f"{SESSION_NAME}:0.1", "-T", "WATCHER")
-        _tmux("select-pane", "-t", f"{SESSION_NAME}:0.2", "-T", reviewer_title)
+        if not one_window:
+            _tmux("select-pane", "-t", f"{SESSION_NAME}:0.1", "-T", "WATCHER")
+            _tmux("select-pane", "-t", f"{SESSION_NAME}:0.2", "-T", reviewer_title)
 
         _tmux("set-option", "-t", SESSION_NAME, "pane-border-status", "top")
         _tmux("set-option", "-t", SESSION_NAME, "pane-border-format", " #{pane_title} ")
@@ -315,24 +370,27 @@ def create_tmux_session(project_dir: str | None = None, launch: bool = False) ->
             if cmds:
                 lead_cmd, reviewer_cmd = cmds
                 _tmux("send-keys", "-t", f"{SESSION_NAME}:0.0", lead_cmd, "Enter")
-                _tmux(
-                    "send-keys",
-                    "-t",
-                    f"{SESSION_NAME}:0.1",
-                    _watcher_command(project_dir, "tmux"),
-                    "Enter",
-                )
-                _tmux("send-keys", "-t", f"{SESSION_NAME}:0.2", reviewer_cmd, "Enter")
+                agent_panes = [(f"{SESSION_NAME}:0.0", "lead")]
+                if not one_window:
+                    _tmux(
+                        "send-keys",
+                        "-t",
+                        f"{SESSION_NAME}:0.1",
+                        _watcher_command(project_dir, "tmux"),
+                        "Enter",
+                    )
+                    _tmux("send-keys", "-t", f"{SESSION_NAME}:0.2", reviewer_cmd, "Enter")
+                    agent_panes.append((f"{SESSION_NAME}:0.2", "reviewer"))
                 print("  Waiting for agents to start before priming...")
                 from tagteam.watcher import capture_pane
 
-                for pane, label in ((f"{SESSION_NAME}:0.0", "lead"), (f"{SESSION_NAME}:0.2", "reviewer")):
+                for pane, label in agent_panes:
                     wait_for_agent_ready(
                         lambda pane=pane: capture_pane(pane, last_n_lines=AGENT_READY_TAIL_LINES),
                         label=label,
                     )
                     _tmux("send-keys", "-t", pane, PRIME_MESSAGE, "Enter")
-            else:
+            elif not one_window:
                 _tmux(
                     "send-keys",
                     "-t",
@@ -340,7 +398,7 @@ def create_tmux_session(project_dir: str | None = None, launch: bool = False) ->
                     _watcher_command(project_dir, "tmux"),
                     "",
                 )
-        else:
+        elif not one_window:
             _tmux(
                 "send-keys",
                 "-t",
@@ -354,7 +412,10 @@ def create_tmux_session(project_dir: str | None = None, launch: bool = False) ->
         launched = " (launched)" if launch else ""
         print(f"Created tmux session '{SESSION_NAME}'{launched}")
         print()
-        if launch and cmds:
+        if one_window:
+            print(f"  Lead agent - {cmds[0] if cmds else 'start your lead agent here'}")
+            print(ONE_WINDOW_NOTE)
+        elif launch and cmds:
             print(f"  Pane 0 (left):   Lead agent   - {cmds[0]}")
             print("  Pane 1 (center): Watcher      - running")
             print(f"  Pane 2 (right):  Reviewer     - {cmds[1]}")
@@ -363,8 +424,9 @@ def create_tmux_session(project_dir: str | None = None, launch: bool = False) ->
             print("  Pane 1 (center): Watcher      - press Enter to start")
             print("  Pane 2 (right):  Reviewer     - start your reviewer agent here")
         print()
-        print("  Mouse mode is ON; click a pane to switch to it")
-        print()
+        if not one_window:
+            print("  Mouse mode is ON; click a pane to switch to it")
+            print()
         print(f"  Attach: tmux attach -t {SESSION_NAME}")
         return True
 
@@ -386,6 +448,16 @@ def create_manual_session(project_dir: str | None = None, launch: bool = False) 
     if launch:
         print("  Auto-launch is not available for the manual backend.")
     print()
+    if session_roles(project_dir) == ("lead",):
+        print("Open a terminal in this project directory and run:")
+        print(f"  Lead terminal:     {cmds[0] if cmds else 'start your lead agent'}")
+        print()
+        print("Then send it this priming message:")
+        print(f'  "{PRIME_MESSAGE}"')
+        print()
+        print(ONE_WINDOW_NOTE)
+        return True
+
     print("Open three terminals in this project directory and run:")
 
     if cmds:
@@ -426,6 +498,16 @@ def ensure_session(
     """
     backend = backend or default_backend()
     if not _validate_backend(backend):
+        return "error"
+
+    from tagteam.config import REVIEWER_RUNS, read_config
+
+    value = (read_config(Path(project_dir) / "tagteam.yaml") or {}).get("reviewer_runs", "terminal")
+    if value not in REVIEWER_RUNS:
+        print(f"tagteam.yaml: 'reviewer_runs' must be one of: {', '.join(REVIEWER_RUNS)} (got {value!r}).")
+        print("  Nothing was started.")
+        return "error"
+    if value == "inline" and _one_window_blocked(project_dir, backend):
         return "error"
 
     if backend == "manual":
