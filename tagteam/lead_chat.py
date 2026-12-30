@@ -395,7 +395,7 @@ def run_turn(handle: TurnHandle, *, run: Callable | None = None,
     root, cid, n, spec = handle.root, handle.cid, handle.n, handle.spec
 
     def _on_spawn(pid: int) -> None:
-        h.update_turn_slot(handle.claim, pid=pid, child_ident=procs.identity(pid))
+        h.agent_started(handle.claim, pid)
 
     env = dict(os.environ)
     for k in ("CLAUDECODE", "CLAUDE_CODE_ENTRYPOINT"):
@@ -407,7 +407,9 @@ def run_turn(handle: TurnHandle, *, run: Callable | None = None,
         try:
             out = runner(handle.argv, handle.prompt, root, events_path=handle.events_path,
                          log_path=handle.log_path, provider=spec.provider, timeout_s=spec.timeout_s,
-                         on_line=on_line, on_spawn=_on_spawn, env=env)
+                         on_line=on_line, on_spawn=_on_spawn, env=env,
+                         before_spawn=lambda: h.agent_starting(handle.claim),
+                         on_settled=lambda: h.agent_settled(handle.claim))
         except h.SpawnError as e:
             spawn_error = str(e)
             out = h.RunOutput(exit_code=None, timed_out=False, duration_ms=0)
@@ -525,19 +527,21 @@ def send(project_root: str | Path, cid: str, text: str, *, config: dict | None,
 
 # ------------------------------------------------------------- cancel ----
 
-def cancel(project_root: str | Path, cid: str, *, by: str = "arbiter") -> tuple[bool, str]:
-    """Cancel the running turn of `cid` (same binding rule as cancel-turn)."""
-    from tagteam.controls import bind_inflight
+def cancel(project_root: str | Path, cid: str, *, by: str = "arbiter",
+           expect: str | None = None, clear: bool = False) -> tuple[bool, str]:
+    """Cancel the running turn of `cid`: the rules of `tagteam cancel-turn`,
+    for this conversation only."""
+    from tagteam import controls
     root = Path(project_root)
     marker = h.read_inflight(root)
     if not marker or marker.get("kind") != h.SLOT_KIND_CONVERSATION or marker.get("conversation_id") != cid:
         return False, "no running turn for this conversation"
-    ok, why = bind_inflight(marker)
-    if not ok:
-        return False, why
-    h.write_cancel(root, {"stem": marker.get("stem"), "pid": marker["pid"], "by": by})
-    h.kill_pid_tree(marker["pid"])
-    return True, f"cancel requested for turn {marker.get('turn_n')} (pid {marker['pid']})"
+    if expect is not None and expect != controls.slot_token(marker):
+        return False, controls.OTHER_TURN
+    if clear or not controls.slot_owner_holds(marker):
+        return controls.end_leftover(root, marker, by=by, clear=clear)
+    ok, why = controls.cancel_owned(root, marker, by=by)
+    return ok, (f"cancel requested for turn {marker.get('turn_n')} (pid {marker['pid']})" if ok else why)
 
 
 # ---------------------------------------------------------- reconcile ----

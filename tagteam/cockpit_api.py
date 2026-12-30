@@ -215,9 +215,11 @@ def _probe_inflight(root: Path) -> dict | None:
         inflight["pid_alive"] = None
         child_alive = None
     try:
-        owner_gone: bool | None = bool(h.slot_owner_gone(inflight)[0])
+        owner_gone: bool | None = inflight.get("abandoned") is True or bool(h.slot_owner_gone(inflight)[0])
+        inflight["orphan"] = h.slot_hold(inflight)[2]       # Phase 98: alive | unknown | None
     except Exception:
         owner_gone = None
+        inflight["orphan"] = None
     inflight["liveness"] = inflight_liveness(inflight, child_alive=child_alive, owner_gone=owner_gone)
     return inflight
 
@@ -358,7 +360,9 @@ def headline(facts: dict, launch: dict | None = None) -> dict:
         if inf.get("liveness") == "lost":
             who = f"{agent}'s turn" if agent else "The running " + {"gate": "pre-check", "panel": "review panel",
                                                                    "briefer": "decision brief"}.get(facts.get("turn_kind"), "turn")
-            return out("turn-lost", "danger", f"{who} was abandoned — the process running it is gone",
+            left = {"alive": ", but the agent is still working",
+                    "unknown": ", but the agent may still be working"}.get(inf.get("orphan"), "")
+            return out("turn-lost", "danger", f"{who} was abandoned — the process running it is gone{left}",
                        inf.get("age_s"), "turn", role, agent)
         return out("working", "working", text, inf.get("age_s"), "turn", role, agent)
 
@@ -1560,6 +1564,7 @@ def _merge_inflight(items: list[dict], inflight: dict | None) -> None:
                 it["pid_alive"] = alive
                 it["log_path"] = it.get("log_path") or inflight.get("log_path")
                 it["agent"] = it.get("agent") or inflight.get("agent")
+                it["slot"] = inflight.get("owner_token")
                 it["stem"] = it.get("stem") or stem
                 if it["ref"] is None and stem:
                     it["ref"] = {"log": stem}
@@ -1575,6 +1580,7 @@ def _merge_inflight(items: list[dict], inflight: dict | None) -> None:
         detail=None,
         ref=({"conversation": cid, "turn": tn} if (kind == "conversation" and cid)
              else ({"log": stem} if stem else None))))
+    items[0]["slot"] = inflight.get("owner_token")      # what a cancel of this row is bound to
 
 
 def activity_payload(project_dir: str | Path, limit: int = ACTIVITY_DEFAULT_LIMIT) -> dict:
@@ -2002,7 +2008,14 @@ def _plan(action: str, params: dict, *, by: str):
             raise ValueError("'id' must be an integer")
         return controls.interject_command, ["--retire", str(rid), "--by", by]
     if action == "cancel-turn":
-        return controls.cancel_turn_command, ["--by", by]
+        # Phase 98: a confirmation is for the turn it showed, never "whatever runs now"
+        if "expect" not in params:
+            raise ValueError("this page is out of date; reload it and try again")
+        op = _s("op", "stop")
+        if op not in ("stop", "clear"):
+            raise ValueError("'op' must be stop or clear")
+        return controls.cancel_turn_command, (["--by", by, "--expect", _s("expect") or "none"]
+                                              + (["--clear-record"] if op == "clear" else []))
     if action == "brief/generate":
         return briefer.brief_command, ["--generate"]
     if action == "rule":

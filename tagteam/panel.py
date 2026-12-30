@@ -559,14 +559,16 @@ def run_lens(spec: PanelSpec, lens: Lens, index: int, sub: Submission, *, root: 
     env[dualwrite.READ_ONLY_ENV] = "1"   # Phase 50: a lens reads the cycle, never writes it
 
     def _on_spawn(pid: int) -> None:
-        h.update_turn_slot(slot, pid=pid, child_ident=procs.identity(pid), lens=lens.name)
+        h.agent_started(slot, pid, lens=lens.name)
 
     log(f"   panel: lens {index}/{len(spec.lenses)} `{lens.name}` — spawning {spec.provider} … (log: {log_path})")
     pre_len, pre_seq = _round_log_len(root, sub.phase, sub.type), _seq(root)
     spawn_error = None
     try:
         out = h.run_process(spec.argv, prompt, root, events_path=events_path, log_path=log_path,
-                            provider=spec.provider, timeout_s=spec.timeout_s, on_spawn=_on_spawn, env=env)
+                            provider=spec.provider, timeout_s=spec.timeout_s, on_spawn=_on_spawn, env=env,
+                            before_spawn=lambda: h.agent_starting(slot),
+                            on_settled=lambda: h.agent_settled(slot))
     except h.SpawnError as e:
         spawn_error = str(e)
         out = h.RunOutput(exit_code=None, timed_out=False, duration_ms=0)
@@ -733,6 +735,11 @@ def run_panel(root: str, *, kind: str = "auto", spec: PanelSpec | None = None, p
                                          verdict_path=stem_dir / f"{lens.name}.verdict.json")
             r = run_lens(spec, lens, i, sub, root=root, stem_dir=stem_dir, prompt=prompt, slot=slot, log=log)
             results.append(r)
+            if slot.unsettled:
+                # Phase 98: this lens may still be running. Another start would
+                # overwrite the only record of it, and a verdict or a fallback
+                # would hand the turn on beside it. The slot stays held.
+                raise RuntimeError(f"lens `{lens.name}` could not be ended ({r.reason}); see `tagteam cancel-turn`")
             if r.outcome == "failed" and r.reason.startswith("cancelled by"):
                 cancelled = r.reason
                 break                                   # the human's cancel wins: no later lenses

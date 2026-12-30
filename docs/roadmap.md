@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 98: An agent whose runner died still holds the turn (orphaned-turn-guard)
-- **Status:** Plan approved round 3 (2026-12-30). In implementation.
+- **Status:** Plan approved round 3 (2026-12-30). Implementation in review.
 - **Description:** When the process running a headless turn dies, or its terminal tab is closed, the agent can go on working while a second one is started on the same turn. Keep the slot until that agent is gone, and let `tagteam cancel-turn` stop it safely. Found in Phase 97. Arbiter request, 2026-12-30. See `docs/phases/orphaned-turn-guard.md`.
 
 ### Phase 97: Two designs for later (review-evidence-and-one-window)

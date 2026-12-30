@@ -534,7 +534,7 @@ class TestActions:
         assert capi.run_action("interject/retire", {"id": "x"}, project)["rc"] == 400
 
     def test_cancel_turn_nothing_inflight(self, project):
-        r = capi.run_action("cancel-turn", {}, project)
+        r = capi.run_action("cancel-turn", {"expect": "t"}, project)
         assert not r["ok"] and "Nothing in flight" in r["message"]
 
     def test_rule_paths(self, project):
@@ -577,7 +577,9 @@ class TestActions:
         monkeypatch.setenv("TAGTEAM_ARBITER", "jack")
         assert capi.cli_preview("rule", {"ruling": "approve", "content": "fine by me"}) == \
             "tagteam rule approve --content 'fine by me' --by web:jack"
-        assert capi.cli_preview("cancel-turn", {}) == "tagteam cancel-turn --by web:jack"
+        assert capi.cli_preview("cancel-turn", {"expect": "t"}) == "tagteam cancel-turn --by web:jack --expect t"
+        assert capi.cli_preview("cancel-turn", {"expect": "t", "op": "clear"}).endswith("--expect t --clear-record")
+        assert capi.run_action("cancel-turn", {}, project)["rc"] == 400      # a page from before Phase 98
         assert capi.cli_preview("brief/generate", {}) == "tagteam brief --generate"
         with pytest.raises(ValueError):
             capi.cli_preview("rule", {"ruling": "answer"})
@@ -662,7 +664,8 @@ class TestInflightLiveness:
             assert self._liveness(project)[0] == "lost"              # a live child does not save a dead runner
             hl = capi.headline(capi.status_facts(project))
             assert (hl["state"], hl["tone"]) == ("turn-lost", "danger")
-            assert hl["text"] == "Claude's turn was abandoned — the process running it is gone"
+            assert hl["text"] == ("Claude's turn was abandoned — the process running it is gone, "
+                                  "but the agent may still be working")
         finally:
             h.release_turn_slot(claim)
 

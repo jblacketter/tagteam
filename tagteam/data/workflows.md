@@ -137,7 +137,7 @@ any other watcher running, saying so.
   push's run can never answer it. `tagteam job list|status|log|cancel`. A job
   is not a turn and never holds the turn slot.
 - `tagteam pause --reason "…"` / `tagteam resume` — hold dispatch without losing state.
-- `tagteam cancel-turn` — abandon an in-flight headless turn.
+- `tagteam cancel-turn` — abandon an in-flight headless turn. If the process that ran it is gone, this stops the agent it left behind, or says what to look for; `--clear-record` then removes a record nobody runs any more.
 - `tagteam serve` — the cockpit: talk to the lead, launch, watch, rule.
 
 ## Files tagteam writes

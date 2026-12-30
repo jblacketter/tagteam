@@ -269,7 +269,8 @@ class TestCancelTurn:
             rc = controls.cancel_turn_command([], project_root=project)
             out = capsys.readouterr().out
             assert rc == 1 and "Refusing" in out and "parent" in out
-            assert h.read_inflight(project) is None            # stale metadata cleaned
+            # Phase 98: a refusal keeps the record; it may be the only trace of a running agent
+            assert h.read_inflight(project)["stem"] == "old"
             assert h.read_cancel(project) is None
             assert sleeper.poll() is None                        # still alive
         finally:
