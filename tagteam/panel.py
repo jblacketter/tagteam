@@ -42,7 +42,7 @@ from tagteam.contract import CONTRACT_HOWTO
 from tagteam import db as _db
 from tagteam import dualwrite
 from tagteam import headless as h
-from tagteam import procs
+from tagteam import procs, questions
 from tagteam.config import (get_panel_spec, validate_panel_config, get_headless_spec,
                             get_agent_names, read_config)
 from tagteam.gatekeeper import (Submission, current_submission, _pinned, _runner_gone, _age_s,
@@ -215,7 +215,8 @@ def build_lens_context(root: str, sub: Submission, spec: PanelSpec, *, notes: li
             own = conn is None
             c = conn or _db.connect(project_dir=root)
             try:
-                notes = list(_db.pending_interjections_for(c, "reviewer", sub.phase, sub.type))
+                notes = questions.live_notes(_db.pending_interjections_for(c, "reviewer", sub.phase, sub.type),
+                                             root, sub.phase, sub.type)
             finally:
                 if own:
                     c.close()
@@ -670,7 +671,8 @@ def run_panel(root: str, *, kind: str = "auto", spec: PanelSpec | None = None, p
             try:
                 sweep_abandoned_panels(root, spec, conn=conn, log=log)
                 try:
-                    notes = list(_db.pending_interjections_for(conn, "reviewer", sub.phase, sub.type))
+                    notes = questions.live_notes(
+                        _db.pending_interjections_for(conn, "reviewer", sub.phase, sub.type), root, sub.phase, sub.type)
                 except Exception:
                     notes = []
                 note_ids = [n["id"] for n in notes]

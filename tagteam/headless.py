@@ -24,6 +24,7 @@ from __future__ import annotations
 import json
 import os
 import re
+import secrets
 import shutil
 import signal
 import subprocess
@@ -46,6 +47,7 @@ TURNS_RELDIR = Path(".tagteam") / "turns"
 INFLIGHT_NAME = "inflight.json"
 CANCEL_NAME = "cancel-requested.json"
 PAUSE_RELPATH = Path(".tagteam") / "headless-paused.json"
+PREVIOUS_PAUSE_KEYS = ("reason", "outcome", "log_path", "ts")   # what a pause keeps of the one before it
 # Phase 48: the packaged contract — what `setup` vendors and what a headless
 # prompt falls back to when the project carries no local copy (the plugin
 # serves it to Claude; tagteam composes its own prompts from this file).
@@ -788,6 +790,9 @@ def render_interjections(notes: list[dict]) -> str:
         target = n.get("target_role") or "next turn"
         lines.append(f"[{n.get('ts')}] {n.get('by') or 'arbiter'} (→ {target}): "
                      f"{n.get('note')}")
+        if n.get("asked"):
+            lines += ["  It answers what you said at the end of an earlier run of this turn, without recording it:",
+                      *("  > " + ln for ln in str(n["asked"]).splitlines())]
     return "\n".join(lines) + "\n\n"
 
 
@@ -920,6 +925,13 @@ def _standing_orders_block(state: dict, project_root: str | Path) -> str:
         return ""
 
 
+# Phase 99: a question that is only said reaches nobody; `tagteam review` can still show it.
+ASK_CLAUSE = (
+    "If you need a decision from the human, record it with NEED_HUMAN and put the\n"
+    "whole question in it, with the options you see. A question that is only in\n"
+    "your last message is not a recorded verdict.\n")
+
+
 def compose_prompt(*, role: str, agent_name: str, project_root: str | Path,
                    state: dict, skill_text: str, tail_entries: list[dict],
                    tail_n: int, interjections: list[dict] | None = None,
@@ -944,6 +956,7 @@ def compose_prompt(*, role: str, agent_name: str, project_root: str | Path,
         f"turn exactly as it says, using --updated-by \"{agent_name}\". Make\n"
         f"exactly one cycle-writing call (tagteam cycle add / tagteam cycle\n"
         f"init). When it succeeds, stop.\n"
+        f"{ASK_CLAUSE if role == 'reviewer' else ''}"
         f"{boundary}\n"
         f"{inter}"
         f"{orders_block}"
@@ -984,15 +997,29 @@ def _refuse_if_read_only() -> None:
     dualwrite.refuse_if_read_only("runtime marker write refused")
 
 
+def is_operator_pause(info: dict | None) -> bool:
+    """Set by a person (`tagteam pause`, the cockpit), not by a turn that failed."""
+    return bool(info) and info.get("source") == "cli"
+
+
 def write_pause(project_root: str | Path, payload: dict) -> Path:
+    """Phase 99: under the writer lock, with a `pause_id`. A turn's pause never replaces an
+    operator's: it is added to that one as `previous`. A caller that has to know whether its own
+    pause is the one in place passes a `pause_id` and compares."""
     _refuse_if_read_only()
+    from tagteam.dualwrite import writer_lock
     p = pause_path(project_root)
     p.parent.mkdir(parents=True, exist_ok=True)
     payload = dict(payload)
     payload.setdefault("ts", _now_iso())
-    tmp = p.with_suffix(".tmp")
-    tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
-    tmp.replace(p)
+    payload.setdefault("pause_id", secrets.token_hex(8))
+    with writer_lock(project_root):
+        prior = read_pause(project_root)
+        if is_operator_pause(prior) and not is_operator_pause(payload):
+            payload = {**prior, "previous": {k: payload.get(k) for k in PREVIOUS_PAUSE_KEYS if payload.get(k)}}
+        tmp = p.with_suffix(".tmp")
+        tmp.write_text(json.dumps(payload, indent=2), encoding="utf-8")
+        tmp.replace(p)
     return p
 
 
@@ -1050,13 +1077,21 @@ def handoff_pause_notice(project_root: str | Path, next_agent: str | None = None
             f"(or tell the arbiter, if the pause is theirs)")
 
 
-def clear_pause(project_root: str | Path) -> bool:
+def clear_pause(project_root: str | Path, expect: str | None = None) -> bool:
+    """Remove the pause; with `expect`, only the one that carries that `pause_id`."""
     _refuse_if_read_only()
+    from tagteam.dualwrite import writer_lock
     p = pause_path(project_root)
-    if p.exists():
-        p.unlink()
+    if not p.exists():
+        return False
+    with writer_lock(project_root):
+        if expect is not None and (read_pause(project_root) or {}).get("pause_id") != expect:
+            return False
+        try:
+            p.unlink()
+        except FileNotFoundError:
+            return False
         return True
-    return False
 
 
 def cancel_path(project_root: str | Path) -> Path:
@@ -1646,6 +1681,21 @@ def _read_status(project_root: str, phase: str, cycle_type: str) -> dict | None:
         return None
 
 
+MAX_PROMPT_BUILDS = 3
+
+
+class _NotStarted(Exception):
+    """The last check before the start said no. `rebuild`: only the prompt is out of date."""
+
+    def __init__(self, why: str, rebuild: bool = False):
+        super().__init__(why)
+        self.rebuild = rebuild
+
+
+def _entry_count(project_root: str | Path, ident: "TurnIdentity") -> int:
+    return len(_read_entries(str(project_root), ident.target_phase, ident.target_type)) if ident.target_phase else 0
+
+
 def snapshot_identity(project_root: str | Path, state: dict) -> TurnIdentity:
     """Capture the owed turn's identity and derive the verification target."""
     root = str(project_root)
@@ -1760,6 +1810,8 @@ class TurnResult:
     events_path: str
     usage: dict | None = None
     usage_row_id: int | None = None
+    pause_id: str | None = None      # Phase 99: of the pause this failure wrote
+    entries_seen: int = 0            # Phase 99: round entries the prompt was built from
 
 
 @dataclass
@@ -1797,11 +1849,17 @@ class HeadlessEngine:
         self.skill_path, self.skill_source = resolve_skill_path(self.project_root, skill_path)
         self.roles: dict[str, RoleSpec] = {}
         self._last_pause_log = 0.0
+        # Phase 99, set by `tagteam review`; a watcher leaves them alone.
+        self.required_note: int | None = None   # the interjection this turn exists to deliver
+        self.strict_notes = False            # do not start when the arbiter's notes cannot be read
+        self.keep_question = False           # keep what a reviewer said instead of recording a verdict
+        self.marker_fields: dict = {}
+        self.not_started: str | None = None  # why run_owed_turn returned None
 
     # -- startup -----------------------------------------------------------
 
-    def validate(self) -> list[str]:
-        """Resolve executables + build argv for both roles. Returns errors."""
+    def validate(self, roles: tuple[str, ...] = ("lead", "reviewer")) -> list[str]:
+        """Resolve executables + build argv for `roles`. Returns errors."""
         errors: list[str] = []
         # Strict config validation first: a headless block that fails
         # `validate_config` (non-list args, unknown provider, unknown
@@ -1810,7 +1868,7 @@ class HeadlessEngine:
             errors.append(f"tagteam.yaml: {e}")
         if errors:
             return errors  # config errors are fatal; don't build roles on top
-        for role in ("lead", "reviewer"):
+        for role in roles:
             spec = get_headless_spec(self.config, role)
             provider = spec["provider"]
             if provider not in ADAPTERS:
@@ -1858,7 +1916,7 @@ class HeadlessEngine:
 
     # -- turn --------------------------------------------------------------
 
-    def run_owed_turn(self, state: dict) -> TurnResult | None:
+    def run_owed_turn(self, state: dict, commit: Callable[[], dict] | None = None) -> TurnResult | None:
         """Spawn the owed agent for a ``ready`` state. Returns None if the
         engine is paused, the role is unknown, or the turn slot is held by
         another live turn (``self.slot_busy`` is then set; already logged).
@@ -1869,7 +1927,13 @@ class HeadlessEngine:
         the handoff fingerprint are unchanged since before the attempt.
         ``no_round``/``cancelled``, any handoff transition, any tree change,
         or an UNSUPPORTED fingerprint → pause immediately.
+
+        Phase 99: `commit` is called under the writer lock while the slot is
+        held and before the prompt is built. It checks what the caller cares
+        about (pause included), may change the state, and returns the state to
+        run. Whatever it raises releases the slot and propagates.
         """
+        self.not_started = None
         from tagteam.participants import check_participants, ParticipantMismatch
         try:
             fresh = check_participants(self.project_root)
@@ -1877,9 +1941,11 @@ class HeadlessEngine:
                 raise ParticipantMismatch("Agent configuration changed; restart the headless watcher before dispatch.")
         except ParticipantMismatch as exc:
             self._log(f"   REFUSED: {exc}")
+            self.not_started = str(exc)
             return None
-        if self.paused():
+        if commit is None and self.paused():
             self.log_paused(force=True)
+            self.not_started = "dispatch is paused"
             return None
         role = state.get("turn")
         spec = self.roles.get(role)
@@ -1898,7 +1964,7 @@ class HeadlessEngine:
             handoff_pre = (fpm.handoff_fingerprint(self.project_root, ident.target_phase,
                                                    ident.target_type)
                            if self.retries else None)
-            result = self._run_attempt(state, ident, spec, attempt)
+            result = self._run_attempt(state, ident, spec, attempt, commit)
             if result is None:          # confirm declined
                 return None
             if result.outcome == OUTCOME_OK:
@@ -1928,9 +1994,11 @@ class HeadlessEngine:
                     f.write((f"[tagteam] retry {attempt + 1}/{self.retries} — "
                              f"repo + handoff fingerprints unchanged\n").encode())
                 # the failed attempt already wrote its usage row; clear its
-                # pause marker so the retry can proceed
-                clear_pause(self.project_root)
-                continue
+                # pause marker so the retry can proceed. An operator's stays.
+                if result.pause_id and clear_pause(self.project_root, expect=result.pause_id):
+                    continue
+                self._log("   headless: not retrying: dispatch was paused meanwhile")
+                break
             why = []
             if not retryable:
                 why.append(f"{result.outcome} is never retried")
@@ -1956,74 +2024,21 @@ class HeadlessEngine:
         return f"the turn has moved on meanwhile ({', '.join(moved)})" if moved else None
 
     def _run_attempt(self, state: dict, ident: TurnIdentity, spec: RoleSpec,
-                     attempt: int) -> TurnResult | None:
+                     attempt: int, commit: Callable[[], dict] | None = None) -> TurnResult | None:
         role = spec.role
         stem = (f"{ident.phase or 'nophase'}_{ident.type}_r{ident.round}"
-                f"_{role}_{_stamp()}" + (f"_a{attempt + 1}" if attempt else ""))
+                f"_{role}_{_stamp()}_{secrets.token_hex(3)}" + (f"_a{attempt + 1}" if attempt else ""))
         d = turns_dir(self.project_root)
         d.mkdir(parents=True, exist_ok=True)
         log_path = d / f"{stem}.log"
         events_path = d / f"{stem}.events.jsonl"
 
-        from tagteam.cycle import tail_rounds as _tail
-        # The tail comes from the cycle this turn is verified against (for a
-        # `start` command that is the not-yet-existing target cycle → empty),
-        # never from a previous cycle's history.
-        try:
-            tail = _tail(ident.target_phase, ident.target_type, self.tail_n,
-                         self.project_root) if ident.target_phase else []
-        except Exception:
-            tail = []
-        # Notes targeted at the *other* role must not appear anywhere in this
-        # role's prompt — strip them from the round tail's interactive view.
-        for e in tail:
-            if isinstance(e, dict) and e.get("interjections"):
-                e["interjections"] = [i for i in e["interjections"]
-                                      if i.get("target_role") in (None, role)]
-        # Arbiter interjections eligible for this turn (Phase 32): the ids
-        # rendered here are exactly the ids stamped as delivered on `ok`.
-        notes: list[dict] = []
-        try:
-            from tagteam import db
-            conn = db.connect(project_dir=self.project_root)
-            try:
-                notes = db.pending_interjections_for(conn, role, ident.target_phase,
-                                                     ident.target_type)
-            finally:
-                conn.close()
-        except Exception as e:
-            self._log(f"   headless: could not read interjections: {e}")
-        note_ids = [n["id"] for n in notes]
-        skill_text = self.skill_path.read_text(encoding="utf-8")
-        self._log(f"   headless: contract from {self.skill_source} ({self.skill_path})")
-
-        # Phase 47: give this turn the project's own context and, on an impl
-        # cycle, the file list attributable to the phase. Both degrade to None
-        # rather than failing the turn.
-        project_context = read_project_context(self.project_root, spec.provider)
-        if project_context:
-            self._log(f"   headless: project context from {project_context[0]}")
-        change_surface = collect_change_surface(ident.target_phase,
-                                                ident.target_type,
-                                                self.project_root)
-        if change_surface:
-            self._log(f"   headless: change surface "
-                      f"{len(change_surface.get('paths') or [])} path(s)")
-
-        prompt = compose_prompt(role=role, agent_name=spec.agent_name,
-                                project_root=self.project_root, state=state,
-                                skill_text=skill_text, tail_entries=tail,
-                                tail_n=self.tail_n, interjections=notes,
-                                project_context=project_context,
-                                skill_source=self.skill_source,
-                                change_surface=change_surface,
-                                orders_block=_standing_orders_block(state, self.project_root))
-
-        if self.confirm:
+        if self.confirm:            # before the claim: waiting for a key must not hold the slot
             try:
                 input(f"   Press Enter to spawn {spec.provider} for "
                       f"{spec.agent_name} ({role})...")
             except EOFError:
+                self.not_started = "not confirmed"
                 return None
 
         started_at = _now_iso()
@@ -2035,7 +2050,7 @@ class HeadlessEngine:
             "events_path": str(events_path), "started_at": started_at,
             "pid": None, "watcher_pid": watcher_pid,
             "watcher_ident": procs.identity(watcher_pid), "child_ident": None,
-            "attempt": attempt + 1, "interjection_ids": note_ids,
+            "attempt": attempt + 1, "interjection_ids": [], **self.marker_fields,
         }
         # Phase 37: the slot is claimed atomically; a live conversation or
         # briefer turn makes this tick a no-op (the watcher retries once the
@@ -2048,16 +2063,27 @@ class HeadlessEngine:
             self._log(f"   headless: turn slot busy — {busy.reason} "
                       f"(kind={busy.marker.get('kind', 'cycle')}, stem="
                       f"{busy.marker.get('stem')!r}); will retry when it frees")
+            self.not_started = f"the turn slot is held: {busy.reason}"
             return None
         self.slot_busy = None
+        # Phase 99: from here until the agent is about to start, whatever goes
+        # wrong frees the slot.
         try:
+            if commit is not None:
+                from tagteam.dualwrite import writer_lock
+                with writer_lock(self.project_root):
+                    state = commit()
+                ident = snapshot_identity(self.project_root, state)
             changed = self._no_longer_owed(state)
+            if not changed:
+                prompt, notes, seen = self._build_prompt(state, ident, spec)
         except BaseException:
             release_turn_slot(claim)
             raise
         if changed:
             release_turn_slot(claim)
             self._log(f"   headless: not started: {changed}")
+            self.not_started = changed
             return None
         if claim.recovered_from is not None:
             self._log(f"   headless: recovered a stale turn slot (stem "
@@ -2072,6 +2098,19 @@ class HeadlessEngine:
         def _on_spawn(pid: int) -> None:
             agent_started(claim, pid)
 
+        def _before_spawn() -> None:
+            """The last check, in one locked section with the mark that an agent may exist."""
+            from tagteam.dualwrite import writer_lock
+            with writer_lock(self.project_root):
+                why = self._no_longer_owed(state)
+                if why:
+                    raise _NotStarted(why)
+                if _entry_count(self.project_root, ident) != seen:
+                    raise _NotStarted("the cycle has a new entry", rebuild=True)
+                update_turn_slot(claim, interjection_ids=note_ids)
+                agent_starting(claim)
+
+        note_ids = [n["id"] for n in notes]
         self._log(f"   headless: spawning {spec.provider} for {spec.agent_name} "
                   f"({role}) — log: {log_path}"
                   + (f" [{len(notes)} interjection(s)]" if notes else ""))
@@ -2084,12 +2123,30 @@ class HeadlessEngine:
         timeout_s = spec.timeout_s or self.timeout_s
         spawn_error: str | None = None
         try:
-            out = run_process(spec.argv, prompt, self.project_root,
-                              events_path=events_path, log_path=log_path,
-                              provider=spec.provider, timeout_s=timeout_s,
-                              on_spawn=_on_spawn, env=env,
-                              before_spawn=lambda: agent_starting(claim),
-                              on_settled=lambda: agent_settled(claim))
+            for rebuilds in range(MAX_PROMPT_BUILDS):
+                try:
+                    out = run_process(spec.argv, prompt, self.project_root,
+                                      events_path=events_path, log_path=log_path,
+                                      provider=spec.provider, timeout_s=timeout_s,
+                                      on_spawn=_on_spawn, env=env,
+                                      before_spawn=_before_spawn,
+                                      on_settled=lambda: agent_settled(claim))
+                    break
+                except _NotStarted as e:
+                    if not e.rebuild or rebuilds + 1 >= MAX_PROMPT_BUILDS:
+                        raise
+                    self._log(f"   headless: {e}; building the prompt again")
+                    ident = snapshot_identity(self.project_root, state)
+                    prompt, notes, seen = self._build_prompt(state, ident, spec)
+                    note_ids = [n["id"] for n in notes]
+        except _NotStarted as e:
+            if e.rebuild:       # `seq` did not move, so the watcher retries only what counts as busy
+                self.slot_busy = {"marker": {}, "reason": str(e)}
+            for f in (log_path, events_path):       # no agent ran: leave no log of one
+                f.unlink(missing_ok=True)
+            self._log(f"   headless: not started: {e}")
+            self.not_started = str(e)
+            return None
         except SpawnError as e:
             spawn_error = str(e)
             out = RunOutput(exit_code=None, timed_out=False, duration_ms=0)
@@ -2152,12 +2209,79 @@ class HeadlessEngine:
         result = TurnResult(outcome=outcome, reason=reason, exit_code=out.exit_code,
                             duration_ms=out.duration_ms, stem=stem,
                             log_path=str(log_path), events_path=str(events_path),
-                            usage=usage, usage_row_id=row_id)
+                            usage=usage, usage_row_id=row_id, entries_seen=seen)
         if outcome == OUTCOME_OK:
             self._log(f"   headless: turn ok — {reason} ({out.duration_ms} ms)")
         else:
             self._fail(ident, spec, result)
         return result
+
+    def _build_prompt(self, state: dict, ident: TurnIdentity,
+                      spec: RoleSpec) -> tuple[str, list[dict], int]:
+        """(prompt, the arbiter's notes in it, the number of round entries it
+        was built from). The count is read first: an entry that arrives while
+        the prompt is built makes the last check build it again."""
+        from tagteam import questions
+        role = spec.role
+        seen = _entry_count(self.project_root, ident)
+        from tagteam.cycle import tail_rounds as _tail
+        # The tail comes from the cycle this turn is verified against (for a
+        # `start` command that is the not-yet-existing target cycle → empty),
+        # never from a previous cycle's history.
+        try:
+            tail = _tail(ident.target_phase, ident.target_type, self.tail_n,
+                         self.project_root) if ident.target_phase else []
+        except Exception:
+            tail = []
+        # Notes targeted at the *other* role must not appear anywhere in this
+        # role's prompt — strip them from the round tail's interactive view.
+        for e in tail:
+            if isinstance(e, dict) and e.get("interjections"):
+                e["interjections"] = [i for i in e["interjections"]
+                                      if i.get("target_role") in (None, role)]
+        # Arbiter interjections eligible for this turn (Phase 32): the ids
+        # rendered here are exactly the ids stamped as delivered on `ok`.
+        # Phase 99: an answer that has ended is not eligible.
+        notes: list[dict] = []
+        try:
+            from tagteam import db
+            conn = db.connect(project_dir=self.project_root)
+            try:
+                notes = questions.live_notes(
+                    db.pending_interjections_for(conn, role, ident.target_phase, ident.target_type),
+                    self.project_root, ident.target_phase, ident.target_type)
+            finally:
+                conn.close()
+        except Exception as e:
+            if self.strict_notes:
+                raise questions.NotesUnavailable(f"the arbiter's notes could not be read: {e}") from e
+            self._log(f"   headless: could not read interjections: {e}")
+        if self.required_note is not None and self.required_note not in [n["id"] for n in notes]:
+            raise questions.NotesUnavailable(f"the stored answer (note #{self.required_note}) is not among the notes")
+        skill_text = self.skill_path.read_text(encoding="utf-8")
+        self._log(f"   headless: contract from {self.skill_source} ({self.skill_path})")
+
+        # Phase 47: give this turn the project's own context and, on an impl
+        # cycle, the file list attributable to the phase. Both degrade to None
+        # rather than failing the turn.
+        project_context = read_project_context(self.project_root, spec.provider)
+        if project_context:
+            self._log(f"   headless: project context from {project_context[0]}")
+        change_surface = collect_change_surface(ident.target_phase,
+                                                ident.target_type,
+                                                self.project_root)
+        if change_surface:
+            self._log(f"   headless: change surface "
+                      f"{len(change_surface.get('paths') or [])} path(s)")
+        prompt = compose_prompt(role=role, agent_name=spec.agent_name,
+                                project_root=self.project_root, state=state,
+                                skill_text=skill_text, tail_entries=tail,
+                                tail_n=self.tail_n, interjections=notes,
+                                project_context=project_context,
+                                skill_source=self.skill_source,
+                                change_surface=change_surface,
+                                orders_block=_standing_orders_block(state, self.project_root))
+        return prompt, notes, seen
 
     def _record_usage(self, ident: TurnIdentity, spec: RoleSpec, outcome: str,
                       out: RunOutput, usage: dict | None, log_path: Path) -> int | None:
@@ -2221,13 +2345,40 @@ class HeadlessEngine:
                 conn.close()
         except Exception as e:
             self._log(f"   headless: diagnostics write failed: {e}")
-        write_pause(self.project_root, payload)
+        from tagteam.dualwrite import writer_lock
+        payload["pause_id"] = secrets.token_hex(8)
+        with writer_lock(self.project_root):
+            if self.keep_question:
+                self._keep_question(ident, spec, result, payload["pause_id"])
+            write_pause(self.project_root, payload)
+            if (self.paused() or {}).get("pause_id") == payload["pause_id"]:
+                result.pause_id = payload["pause_id"]
         self._log(f"!! headless turn {result.outcome}: {result.reason}")
         self._log(f"   log: {result.log_path}")
         self._log(f"   dispatch PAUSED — resume by inspecting the log, fixing the "
                   f"tree/state if needed, then deleting {pause_path(self.project_root)}")
         self._notify("Tagteam", f"Headless turn {result.outcome} "
                                 f"({spec.agent_name}, {ident.phase} r{ident.round}) — paused")
+
+
+    def _keep_question(self, ident: TurnIdentity, spec: RoleSpec, result: TurnResult, pause_id: str) -> None:
+        """Phase 99: a reviewer that ended normally, recorded nothing and said something. Never a
+        verdict, whatever it says."""
+        from tagteam import questions
+        if result.outcome != OUTCOME_NO_ROUND or result.exit_code != 0:
+            return
+        rounds = questions.entries(self.project_root, ident.target_phase, ident.target_type)
+        text = questions.final_message(spec.provider, result.events_path)
+        if not text or questions.answered_after(rounds, ident.pre_entries) is not None:
+            return
+        try:
+            questions.keep(self.project_root, {
+                "stem": result.stem, "phase": ident.target_phase, "type": ident.target_type,
+                "round": ident.target_round, "born": questions.born(rounds), "entries": ident.pre_entries,
+                "text": text, "ts": _now_iso(), "agent": spec.agent_name, "pause_id": pause_id,
+                "log_path": result.log_path})
+        except OSError as e:
+            self._log(f"   could not keep the reviewer's question ({e}); it is in {result.log_path}")
 
 
 # ---------------------------------------------------------------------------

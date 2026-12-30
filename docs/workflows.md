@@ -103,6 +103,7 @@ reviewer reads the diff and does not re-run the suite.
 | Manual | You paste each agent's handoff output into the other agent yourself |
 | `tagteam watch --mode notify\|tmux\|iterm2\|terminal` | The watcher reads `handoff-state.json` and nudges the right terminal on each turn |
 | `tagteam watch --mode headless` | Each turn is a fresh agent process (`claude -p` / `codex exec`) fed the contract, the state and the round tail; nobody is at the terminal |
+| `tagteam review` (`reviewer_runs: inline`) | One window: the lead's own session runs the reviewer's turn as a fresh process and gets the verdict back. No watcher, no reviewer terminal |
 | Gatekeeper (`gatekeeper:` block) | Tests + scope + plan-doc checks before every reviewer turn; a failure bounces the lead |
 | Reviewer panel (`panel:` block) | 2–3 narrow lens reviews merged into one reviewer entry |
 | Full roadmap (`/tagteam:handoff start --roadmap`) | All incomplete phases, in dependency order, with review gates between them |
@@ -112,6 +113,22 @@ refused and names the running one's pid (`kill <pid>` stops it; a watcher shuts
 down cleanly on SIGTERM, including any in-flight headless turn). Stopping
 `tagteam serve` with Ctrl+C stops the watchers that cockpit started and leaves
 any other watcher running, saying so.
+
+### One window: `tagteam review`
+
+Opt-in: put `reviewer_runs: inline` at the top level of `tagteam.yaml`, close the watcher and the reviewer's terminal, and
+work in the lead's window. After each submission the lead runs `tagteam review` in the background.
+
+- **When the reviewer needs you**, its whole question appears in the lead's window with an id, whether it recorded the question
+  (`NEED_HUMAN`, `ESCALATE`) or only said it. Answer there; the lead passes your words on with
+  `tagteam review --answer ID --by NAME "…"` and the review runs again. An answer reaches the question it names or none, is
+  stored once, and ends with the reviewer's next entry.
+- `tagteam review --question` shows what is waiting, for example after you closed the window.
+- After 4 requests for changes in one cycle it stops and asks you. `tagteam review --allow-one-more` allows one more; so does
+  an answer.
+- `tagteam tail` follows the review while it runs, and `tagteam cancel-turn` ends it.
+- It refuses while a watcher runs, before the gate has passed the submission, and when the reviewer panel applies.
+- Each review, also the one after an answer, is a fresh process that reads everything again.
 
 ## Steering
 
@@ -136,7 +153,7 @@ any other watcher running, saying so.
   A `--workflow` watch is tied to the commit `--ref` names, so the previous
   push's run can never answer it. `tagteam job list|status|log|cancel`. A job
   is not a turn and never holds the turn slot.
-- `tagteam pause --reason "…"` / `tagteam resume` — hold dispatch without losing state.
+- `tagteam pause --reason "…"` / `tagteam resume` — hold dispatch without losing state. A turn that fails meanwhile does not replace your pause.
 - `tagteam cancel-turn` — abandon an in-flight headless turn. If the process that ran it is gone, this stops the agent it left behind, or says what to look for; `--clear-record` then removes a record nobody runs any more.
 - `tagteam serve` — the cockpit: talk to the lead, launch, watch, rule.
 

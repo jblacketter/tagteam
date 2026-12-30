@@ -82,6 +82,22 @@ Never run the suite *and* let the gate run it on the same tree (`gate check` wit
 
 When `TAGTEAM_STEP_B=1`, `docs/handoffs/<phase>_<type>.md` is auto-rendered on every cycle write. Do not hand-edit that file; update the cycle with `tagteam cycle add` instead. If a write produces no markdown update, check `handoff-diagnostics.jsonl` for an auto-export diagnostic.
 
+**One window (`reviewer_runs: inline` in `tagteam.yaml`).** Your session runs the reviewer; there is no reviewer terminal and no watcher. When a submission leaves the turn with the reviewer (after the gate, where one runs), run `tagteam review` in the background, wait for it to end, and act on its last line, `review: <result> …`. In the NEXT box say that the review is running here. Without the setting, ignore this section.
+
+| Result (exit) | What you do |
+|---|---|
+| `approved` (0) | plan: implement it. impl: close out and stop |
+| `changes-requested` (10) | address the feedback it printed, then submit round N+1 |
+| `needs-arbiter` (20) | show the arbiter the whole text, word for word, with the question's id. You may add your own view, marked as yours. Then wait |
+| `failed` (1) | show what it says, including whether a verdict is recorded, and stop. Do not run it again on your own |
+| `refused` (2) | nothing was started; say why |
+
+- **You never answer for the arbiter.** `tagteam review --answer ID --by NAME "<their words>"`, `tagteam review --allow-one-more --by NAME` and `tagteam resume` are the arbiter's decisions: run one only when they said so in this session.
+- `answer: stored` means the answer is kept, whatever happened next. Never send it again; plain `tagteam review` delivers it.
+- What the reviewer says without recording it is not a verdict, not even "approved".
+- While a review runs, do not `AMEND` and do not edit the files under review.
+- At the start of a session, `tagteam review --question` shows what is waiting for the arbiter.
+
 **Read-only helpers.** Any process you delegate to while it is your turn — a brief drafter, a verifier subagent, a panel lens — must run with `TAGTEAM_READ_ONLY=1` in its environment. With it set, the CLI refuses every cycle-writing command (`cycle add`/`init`, `state set`, `rule`, `interject`, `pause`/`resume`, `gate run`, …) before anything touches disk, and never creates or migrates the project database; read commands (`cycle rounds`/`status`, `gate status`, `panel status`, `state`, `contract`, …) work as usual. The helper returns text; the turn's one cycle-writing call stays with you. Tagteam sets the variable itself for the children it spawns (panel lenses, the escalation briefer); headless lead/reviewer turns never get it.
 
 **The helper kit (Claude Code plugin, Phase 73).** The plugin ships three cheap, write-less helpers for the lead. Delegate the bulky steps to them and keep the digest instead of the transcript:

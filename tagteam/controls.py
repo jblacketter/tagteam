@@ -109,7 +109,6 @@ def pause_command(args: list[str], project_root: str | Path | None = None,
     root = _root(project_root)
     reason = opts.get("--reason") or "paused by operator"
     by = _who(opts.get("--by"))
-    prior = h.read_pause(root)
     payload = {"reason": reason, "by": by, "source": "cli", "ts": _now_iso(),
                "log_path": None}
     # Remember the state the pause was set on, so a marker that outlives its
@@ -121,11 +120,15 @@ def pause_command(args: list[str], project_root: str | Path | None = None,
         st = {}
     if st:
         payload["state"] = {k: st.get(k) for k in ("phase", "type", "round", "status", "turn", "seq")}
-    if prior and prior.get("source") != "cli":
+    from tagteam.dualwrite import writer_lock
+    with writer_lock(root):         # Phase 99: read and replaced in one section
+        prior = h.read_pause(root)
         # keep the failed-turn context visible for `resume`
-        payload["previous"] = {k: prior.get(k) for k in
-                               ("reason", "outcome", "log_path", "ts") if prior.get(k)}
-    p = h.write_pause(root, payload)
+        if prior and not h.is_operator_pause(prior):
+            payload["previous"] = {k: prior.get(k) for k in h.PREVIOUS_PAUSE_KEYS if prior.get(k)}
+        elif prior and prior.get("previous"):
+            payload["previous"] = prior["previous"]
+        p = h.write_pause(root, payload)
     verb = "Pause updated" if prior else "Paused"
     print(f"{verb}: {reason} (by {by})", file=out)
     print(f"  marker: {p}", file=out)
@@ -147,13 +150,17 @@ def resume_command(args: list[str], project_root: str | Path | None = None,
         print("  Clear the pause marker; the watcher re-dispatches the owed turn once.", file=out)
         return 0
     root = _root(project_root)
+    from tagteam.dualwrite import writer_lock
     info = h.read_pause(root)
+    if info is not None:
+        with writer_lock(root):     # Phase 99: what is reported is what was removed
+            info = h.read_pause(root)
+            h.clear_pause(root)
     if info is None:
         if not opts.get("--quiet"):
             print("Not paused.", file=out)
             return 1
         return 0
-    h.clear_pause(root)
     src = info.get("source") or ("failed turn" if info.get("outcome") else "unknown")
     print(f"Resumed. Was paused for {_fmt_duration(info.get('ts'))} "
           f"({src}): {info.get('reason')}", file=out)
@@ -564,6 +571,23 @@ def rollback_command(args: list[str], out=None, runner=None) -> int:
 # rule (Phase 33)
 # ---------------------------------------------------------------------------
 
+def store_answer(root: str | Path, *, text: str, by: str, to: str, state: dict, phase: str, ctype: str,
+                 round_: int, ref: str = "", answer: dict | None = None) -> int:
+    """The arbiter's answer as an interjection for `to`, for `tagteam rule answer` and `tagteam review
+    --answer` (which adds `ref`, the question's id, and `answer`, what it belongs to). Returns the note's id."""
+    from tagteam import db
+    observed = {k: state.get(k) for k in ("phase", "type", "round", "status", "result", "turn")}
+    if answer is not None:
+        observed["answer"] = answer
+    conn = db.connect(project_dir=str(root))
+    try:
+        return db.add_interjection(conn, ts=_now_iso(), note=f"[ARBITER ANSWER by {by}{ref}] {text}", by=by,
+                                   target_role=to, phase=phase, cycle_type=ctype, round_=round_, turn=None,
+                                   observed_state=observed)
+    finally:
+        conn.close()
+
+
 def rule_command(args: list[str], project_root: str | Path | None = None, out=None) -> int:
     """tagteam rule <approve|request-changes|answer> [--content TEXT] [--by NAME] [--to lead|reviewer]
 
@@ -629,15 +653,7 @@ def rule_command(args: list[str], project_root: str | Path | None = None, out=No
                 cycle_mod.add_ruling(phase, ctype, "REQUEST_CHANGES", content, by, str(root))
                 outcome = "changes requested — lead's turn"
             else:
-                conn = db.connect(project_dir=str(root))
-                try:
-                    db.add_interjection(conn, ts=_now_iso(), note=f"[ARBITER ANSWER by {by}] {content}",
-                                        by=by, target_role=to, phase=phase, cycle_type=ctype,
-                                        round_=ev.round, turn=None,
-                                        observed_state={k: st.get(k) for k in
-                                                        ("phase", "type", "round", "status", "result", "turn")})
-                finally:
-                    conn.close()
+                store_answer(root, text=content, by=by, to=to, state=st, phase=phase, ctype=ctype, round_=ev.round)
                 cycle_mod.rearm(phase, ctype, to, by, str(root))
                 outcome = f"answered — {to}'s turn (answer delivered as an interjection)"
         except ValueError as e:

@@ -455,6 +455,10 @@ Safe tagteam.yaml edits (comments kept; refused unless the engine would honour t
   tagteam config keys                           tagteam config set gatekeeper.enabled true --preview
 Escalations (opt-in briefer: `briefer: {enabled: true}` in tagteam.yaml):
   tagteam brief                                 tagteam rule approve --content "..."
+
+One window (`reviewer_runs: inline`; the lead's session runs the reviewer, no watcher):
+  tagteam review                                tagteam review --question
+  tagteam review --answer ID --by NAME "..."    tagteam review --allow-one-more --by NAME
 Gatekeeper (opt-in: `gatekeeper: {enabled: true, tests: {command: "..."}}`; `on_submit: true` gates from `cycle add`):
   tagteam gate check [--skip-tests]             tagteam gate status
 Reviewer panel (opt-in: `panel: {enabled: true}`; 2–3 lens reviews merged into one reviewer entry):
@@ -502,6 +506,7 @@ READ_ONLY_COMMANDS: dict[str, "callable"] = {
     "orders": lambda rest: not rest or rest == ["--json"] or rest[0] in ("-h", "--help", "help"),  # Phase 70
     # Phase 71b: `config keys` and `config set … --preview` read; `config set` without it writes
     "config": lambda rest: bool(rest) and (rest[0] == "keys" or (rest[0] == "set" and "--preview" in rest)),
+    "review": lambda rest: rest in (["--question"], ["--help"], ["-h"]),   # Phase 99: the rest runs a turn
     "job": _sub_in("list", "status", "log"),   # Phase 72: `start`/`cancel`/`run` write
 }
 # Never a helper's business: parents, humans and installers only. Refused with
@@ -697,6 +702,10 @@ def _dispatch() -> int:
         from tagteam.panel import panel_command
 
         return panel_command(sys.argv[2:])
+    if command == "review":
+        from tagteam.review import review_command
+
+        return review_command(sys.argv[2:])
     if command == "rule":
         from tagteam.controls import rule_command
 

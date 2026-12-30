@@ -925,7 +925,11 @@ def on_submit_gate(project_root: str | Path, phase: str, cycle_type: str, *,
     tag = f" ({res.event_key})" if res.event_key else ""
     if res.status == "pass":
         print(f"gate: pass{tag}", file=out)
-        print(f"next: {who}'s turn — tell {who} to read {CONTRACT_HOWTO}, then act on their turn", file=out)
+        from tagteam.config import read_config, reviewer_runs_inline
+        if reviewer_runs_inline(read_config(Path(root) / "tagteam.yaml")):
+            print(f"next: {who}'s turn, and this session runs it: `tagteam review`, in the background", file=out)
+        else:
+            print(f"next: {who}'s turn — tell {who} to read {CONTRACT_HOWTO}, then act on their turn", file=out)
     elif res.status == "bounce":
         print(f"gate: bounce{tag}", file=out)
         print("next: the lead's turn — the turn is already back with you; fix and re-submit with --round N+1", file=out)

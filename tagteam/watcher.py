@@ -1770,6 +1770,7 @@ def _discard_own_pidfile(project_root: str | Path) -> None:
 # Phase 58: one watcher per project
 
 WATCHER_LOCK_DIR_ENV = "TAGTEAM_WATCHER_LOCK_DIR"
+REVIEW_MODE = "review"       # Phase 99: `tagteam review` holds the lock, not a watcher
 
 
 class WatcherLock:
@@ -1894,6 +1895,9 @@ def _refusal(holder: dict | None) -> str:
             except ValueError:
                 started = ""
         pid = holder["pid"]
+        if holder.get("mode") == REVIEW_MODE:
+            return (f"[tagteam] refused: a review is running for this project (`tagteam review`, pid {pid}{started}).\n"
+                    f"  Wait for it to finish, or end it: tagteam cancel-turn")
         return (f"[tagteam] refused: another watcher is already running for this project "
                 f"(pid {pid}, {holder.get('mode') or '?'}{started}).\n"
                 f"  Stop it first: kill {pid}   (or the cockpit's watcher Stop)")
