@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 102: Does a more detailed prompt make one-window reviews better? (review-guide-measured)
+- **Status:** 🔄 In progress. Plan review.
+- **Description:** Ten past submissions reviewed with today's live reviewer prompt, and with the same prompt plus the checklist, the plan and diff instructions, twice each, graded blind. No product code. Arbiter request, 2026-12-30. See `docs/phases/review-guide-measured.md`.
+
 ### Phase 101: Are one-window reviews as good as tab reviews? (one-window-measured)
 - **Status:** ✅ Complete (measurement only). Plan approved round 2, results approved round 2 (2026-12-30); gate: 3,347 passed, 7 skipped at `8f2bc9f`. Result: a warning against fresh reviews, dependent on the grader. Next step proposed, not started: compare the live and detailed review prompts.
 - **Description:** Measure the tokens and the accuracy of one-window reviews against reviews in an open tab: what the session logs say, then a paired replay of 10 past submissions with blind grading. No product code. Arbiter request, 2026-12-30. See `docs/phases/one-window-measured.md`.
