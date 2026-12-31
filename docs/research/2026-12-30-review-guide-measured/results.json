@@ -901,19 +901,20 @@
      "grouping_agreed": true
     },
     {
-     "grade": "real-minor",
+     "grade": "unresolved",
      "found_by": [
       "guided2",
       "live1"
      ],
-     "settled_by": "graders",
+     "settled_by": "nobody",
      "claude": [
       "real-minor"
      ],
      "codex": [
       "real-minor"
      ],
-     "grouping_agreed": false
+     "grouping_agreed": false,
+     "unresolved": "both graders say minor, grouped differently; excluded from settled counts"
     },
     {
      "grade": "real-minor",
@@ -1143,18 +1144,19 @@
      "grouping_agreed": true
     },
     {
-     "grade": "unresolved (false or minor)",
+     "grade": "unresolved",
      "found_by": [
       "guided2"
      ],
-     "settled_by": "open",
+     "settled_by": "nobody",
      "claude": [
       "real-minor"
      ],
      "codex": [
       "false"
      ],
-     "grouping_agreed": true
+     "grouping_agreed": true,
+     "unresolved": "false or minor; excluded from settled counts"
     },
     {
      "grade": "real-blocking",

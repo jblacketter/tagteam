@@ -7,8 +7,8 @@ Phase 102, 2026-12-30. Plan and rules, fixed before the runs: `docs/phases/revie
   defects. The same prompt with a review guide missed 5 and 4. The gap is 3.5 per pass. The line was 3.
 - **It is a narrow pass.** Had the arbiter ruled differently on any one of three findings, the gap would be 2.5, which reads "no large difference seen". Leaving out any one of three submissions does the same.
 - **Both graders alone point the same way:** 3.5 with Claude's grades, 2.5 with Codex's.
-- **No price in false alarms.** No run in either arm sent a submission back without a blocking defect, and no finding was settled as false.
-- **The cost is small:** about 5% more new input tokens and 23% more cached ones for a typical review, and no visible difference in time.
+- **No false alarm warning.** No run in either arm sent a submission back without a blocking defect. No finding is confirmed false, and one guided finding may be: the graders split on it between false and minor.
+- **The cost is small:** about 5% more new input tokens and 23% more cached ones for a typical review. The median time is the same when rounded (27 seconds), and the total time was 10% higher.
 - **Next step by the rule:** propose a phase that adds the guide to the live prompt. That is the arbiter's choice.
 
 ## What was compared
@@ -22,22 +22,22 @@ Every run was a new Codex process (gpt-6.3-astra, medium). The 40 reviews became
 The arbiter settled the 19 where the graders differed on blocking, before the key was opened. The key's fingerprint matched at the count.
 
 ## Results
-Blocking defects found per run. "A" means that run approved.
+Blocking defects found per run. "A" means that run approved. "One pass only" counts the defects that one of an arm's two runs found and the other did not.
 
-| Target | Blocking | Live 1 | Live 2 | Guided 1 | Guided 2 |
-|---|---|---|---|---|---|
-| cockpit-rules-tab plan r2 | 1 | 1 A | 1 A | 1 A | 0 A |
-| subagent-kit plan r2 | 3 | 2 | 2 | 3 | 3 |
-| session-log-reader plan r3 | 0 | 0 A | 0 A | 0 A | 0 A |
-| version-from-the-source-tree impl r1 | 2 | 1 | 2 | 2 | 1 |
-| standing-orders impl r3 | 2 | 1 | 1 | 2 | 2 |
-| roadmap-placeholders-are-not-phases impl r1 | 1 | 1 | 0 A | 1 | 1 |
-| personal-grimoire plan r1 (Liminal) | 1 | 1 | 0 A | 0 A | 1 |
-| loom-glimpses plan r1 (Liminal) | 3 | 1 | 2 | 2 | 3 |
-| your-dictionary impl r1 (Liminal) | 4 | 2 | 2 | 2 | 3 |
-| memory-games impl r1 (Liminal) | 2 | 1 | 1 | 1 | 1 |
-| **Found** | **19** | **11** | **11** | **14** | **15** |
-| **Missed** | | **8** | **8** | **5** | **4** |
+| Target | Blocking | Live 1 | Live 2 | Guided 1 | Guided 2 | Live, one pass only | Guided, one pass only |
+|---|---|---|---|---|---|---|---|
+| cockpit-rules-tab plan r2 | 1 | 1 A | 1 A | 1 A | 0 A | 0 | 1 |
+| subagent-kit plan r2 | 3 | 2 | 2 | 3 | 3 | 0 | 0 |
+| session-log-reader plan r3 | 0 | 0 A | 0 A | 0 A | 0 A | 0 | 0 |
+| version-from-the-source-tree impl r1 | 2 | 1 | 2 | 2 | 1 | 1 | 1 |
+| standing-orders impl r3 | 2 | 1 | 1 | 2 | 2 | 0 | 0 |
+| roadmap-placeholders-are-not-phases impl r1 | 1 | 1 | 0 A | 1 | 1 | 1 | 0 |
+| personal-grimoire plan r1 (Liminal) | 1 | 1 | 0 A | 0 A | 1 | 1 | 1 |
+| loom-glimpses plan r1 (Liminal) | 3 | 1 | 2 | 2 | 3 | 1 | 1 |
+| your-dictionary impl r1 (Liminal) | 4 | 2 | 2 | 2 | 3 | 0 | 3 |
+| memory-games impl r1 (Liminal) | 2 | 1 | 1 | 1 | 1 | 2 | 0 |
+| **Found** | **19** | **11** | **11** | **14** | **15** | **6** | **7** |
+| **Missed** | | **8** | **8** | **5** | **4** | | |
 
 | | Live 1 | Live 2 | Guided 1 | Guided 2 |
 |---|---|---|---|---|
@@ -45,6 +45,8 @@ Blocking defects found per run. "A" means that run approved.
 | Sent back without a blocking defect | 0 | 0 | 0 | 0 |
 | False findings | 0 | 0 | 0 | 0 or 1 |
 | Minor findings | 10 | 9 | 13 | 15 |
+
+Equal totals can hide different catches: in memory-games both live runs found one blocking defect, but not the same one.
 
 13 of the 19 were found by both arms at least once, 5 by guided only, 1 by live only.
 
@@ -58,7 +60,7 @@ Blocking defects found per run. "A" means that run approved.
 | Same sign with each grader alone | both positive | 3.5 and 2.5 |
 | False alarm warning | 3 more unsupported send-backs, or 5 more false findings | 0, and 0 or 1 |
 
-Two defects stayed open: one is false or minor, the other is minor for both graders, who grouped it differently. Neither can move the result.
+Two defects stayed open: one is false or minor, the other is minor for both graders, who grouped it differently. Both are marked `unresolved` in `results.json`. They are in no count here except the "0 or 1", and neither can move the result.
 
 ## How solid is it?
 | Check | Blocking | Missed: live 1, live 2 / guided 1, guided 2 | Gap | Stability |
@@ -94,6 +96,8 @@ Over all 20 runs per arm: 8% more new input, 21% more cached input, 10% more tim
   repeat was made before anyone had read either review.
 - The lead wrote the plain-language summaries the arbiter ruled from, without knowing the source of any claim. The lead graded nothing.
 - After the count the lead read all 19 blocking defects for replay artifacts, like the one in Phase 101. None was seen. This was a reading, not a new grading.
+- **Corrected in review.** The first `results.json` listed the defect with the open grouping as a settled minor one, which contradicted the tables here. The per-target "one pass only" columns were
+  missing. The main count was not affected.
 
 ## Limits
 - Ten submissions, one model, one effort. A gap this size could look different on another ten.
@@ -102,6 +106,6 @@ Over all 20 runs per arm: 8% more new input, 21% more cached input, 10% more tim
 - It says nothing about an open reviewer tab. Phase 101 used another prompt, sample and definition of blocking, so the two results cannot be subtracted.
 
 ## Recommendation
-1. **Add the guide to the live review prompt, as its own phase,** if the arbiter agrees. The evidence is thin, but the cost is low and no false alarms came with it.
+1. **Add the guide to the live review prompt, as its own phase,** if the arbiter agrees. The evidence is thin, but the cost is low and there was no false alarm warning: none confirmed, one possible.
 2. **Add it whole.** Nothing here says which part could be left out.
 3. **Do not read it as the end of missed defects.** Guided runs still missed about a quarter of the blocking ones and approved over one 3 times in 20.
