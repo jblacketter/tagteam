@@ -3,7 +3,7 @@
 ## Status
 - [x] Plan review: approved round 3 (2026-12-30)
 - [x] Runs and grading: 40 of 40, one repeated (2026-12-30)
-- [ ] Results review
+- [x] Results review: approved round 2 (2026-12-30)
 
 ## Outcome
 **The guide helps, by a narrow margin.** Missed blocking defects, of 19: live 8 and 8, guided 5 and 4. Gap 3.5, stability 1, and both graders alone agree on the direction (3.5 and 2.5). No false alarm warning.
