@@ -1,8 +1,8 @@
 # Phase 103: The reviewer's prompt carries the review guide (review-guide-in-the-prompt)
 
 ## Status
-- [ ] Plan review
-- [ ] Implementation
+- [x] Plan review: approved round 2 (2026-12-30)
+- [x] Implementation
 - [ ] Implementation review
 
 ## Summary
@@ -61,6 +61,9 @@ The heading names the file that was really used. If the package's cannot be read
 `git diff <baseline> -- <path>` prints nothing for them. In the reviewer's list they are marked `(new, not tracked: open it)`, on plans and implementations. A new folder that git reports as one entry gets the
 same mark. Without such files the block for an implementation is byte for byte today's.
 
+From the plan's approval: a plan's list holds only files that differ from the baseline now. A commit undone in the working tree is left out, because its diff is empty. The phase name is checked before the scope
+lookup too.
+
 ### Differences from the tested prompt
 1. **One file list, not two.** On implementations the tested prompt named the changed files twice: in today's CHANGE SURFACE block and in the guide. The set of files and the diff command were the same. The guide's list
    also had status letters (`M`, `A`). The second list is left out.
@@ -73,18 +76,19 @@ same mark. Without such files the block for an implementation is byte for byte t
 ## Files
 - `tagteam/headless.py`: the collector, the renderer, `for_review`, the call site
 - `tests/test_headless.py`: new tests
+- `tests/test_upgrade_smoke.py`: the package's checklists in an installed wheel
 - `docs/phases/review-guide-in-the-prompt.md`, `docs/roadmap.md`, `CLAUDE.md` (one bullet)
 
 ## Success Criteria
-- [ ] A reviewer's prompt for a plan and for an implementation carries the right checklist and the plan's text, before `=== COMMAND ===`. Tested through `_build_prompt()`, not only the renderer.
-- [ ] For the same state, the lead's prompt is byte for byte what it was, on plan and implementation cycles. Tested in a git project with a real cycle baseline and a plan changed since, where the reviewer's prompt
+- [x] A reviewer's prompt for a plan and for an implementation carries the right checklist and the plan's text, before `=== COMMAND ===`. Tested through `_build_prompt()`, not only the renderer.
+- [x] For the same state, the lead's prompt is byte for byte what it was, on plan and implementation cycles. Tested in a git project with a real cycle baseline and a plan changed since, where the reviewer's prompt
   does list that plan. The existing plan test has no cycle, so it proves nothing here and is replaced.
-- [ ] The checklist table above holds row by row. The package's checklist is found when tagteam is installed from a wheel.
-- [ ] For every tracked file listed on a plan cycle, the printed command gives output. An untracked one is marked. A plan cycle without changes has no CHANGE SURFACE block. An implementation without changes
+- [x] The checklist table above holds row by row. The package's checklist is found when tagteam is installed from a wheel.
+- [x] For every tracked file listed on a plan cycle, the printed command gives output. An untracked one is marked. A plan cycle without changes has no CHANGE SURFACE block. An implementation without changes
   still gets today's warning.
-- [ ] A linked file, a linked parent folder, a FIFO, a folder in place of the file, an unreadable file, bytes that are not UTF-8, and a phase name that is absolute, has `..` or has two components: each leaves a
+- [x] A linked file, a linked parent folder, a FIFO, a folder in place of the file, an unreadable file, bytes that are not UTF-8, and a phase name that is absolute, has `..` or has two components: each leaves a
   prompt that works, reads nothing outside the project, and keeps the other block. A plan and a checklist over their limits are cut with the note, and no more than the limit plus one byte is read.
-- [ ] **Equivalence with what was tested,** by a script without a model, for all ten Phase 102 targets. The reference is the **saved prompt file** of a guided run, never a rebuilt one. Only the replay folder's path and the
+- [x] **Equivalence with what was tested,** by a script without a model, for all ten Phase 102 targets. The reference is the **saved prompt file** of a guided run, never a rebuilt one. Only the replay folder's path and the
   rebuilt baseline commit are normalized. Then:
   - the checklist and the plan are equal to the saved ones, character for character;
   - on plans, the set of listed files is equal to the saved list, the baseline is the copy's base commit, and the printed command gives output for each;

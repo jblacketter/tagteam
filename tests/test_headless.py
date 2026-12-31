@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import shutil
 import stat
 import subprocess
@@ -1264,9 +1265,6 @@ class TestProjectContextInjection:
 class TestChangeSurface:
     """The reviewer is told which diff to read, not left to guess."""
 
-    def test_plan_cycles_have_no_change_surface(self, tmp_path):
-        assert h.collect_change_surface("feat-x", "plan", tmp_path) is None
-
     def test_missing_phase_is_skipped(self, tmp_path):
         assert h.collect_change_surface("", "impl", tmp_path) is None
 
@@ -1316,6 +1314,236 @@ class TestComposePromptWithNewBlocks:
         assert out.index(h.CHANGE_SURFACE_HEADER) < out.index("=== HANDOFF CONTRACT")
         assert "project rules" in out
         assert "x.py" in out
+
+
+# ------------------------------------------------ Phase 103: review guide ----
+
+PLAN_DOC = "docs/phases/feat-x.md"
+
+
+def _sh(root, *a):
+    r = subprocess.run(["git", "-C", str(root), "-c", "user.name=t", "-c", "user.email=t@t", *a],
+                       capture_output=True, text=True)
+    assert r.returncode == 0, r.stderr
+    return r.stdout
+
+
+def _commit(root, msg):
+    _sh(root, "add", "-A")
+    _sh(root, "commit", "-qm", msg)
+
+
+@pytest.fixture
+def git_project(project):
+    """A git project with a committed plan: the state before `cycle init`."""
+    (project / "docs/phases").mkdir()
+    (project / PLAN_DOC).write_text("# Plan\nPLAN-ONE\n", encoding="utf-8")
+    (project / "app.py").write_text("one = 1\n", encoding="utf-8")
+    (project / ".gitignore").write_text(".tagteam/\nfakebin/\n", encoding="utf-8")
+    _sh(project, "init", "-q")
+    _commit(project, "base")
+    return project
+
+
+def _prompt(project, role="reviewer", ctype="plan"):
+    eng = _engine(project)
+    state = {**(state_mod.read_state(str(project)) or {}), "turn": role}
+    ident = h.snapshot_identity(project, state)
+    assert (ident.role, ident.target_phase, ident.target_type) == (role, "feat-x", ctype)
+    return eng._build_prompt(state, ident, eng.roles[role])[0], eng._test_logs
+
+
+def _listed(prompt):
+    m = re.search(r"=== CHANGE SURFACE \(baseline (\w+)\) ===\n(.*?)\n\n", prompt, re.S)
+    return (m[1], [x[2:] for x in m[2].splitlines() if x.startswith("  ")]) if m else (None, [])
+
+
+class TestReviewGuideInThePrompt:
+    """Through `_build_prompt()`, with a real cycle baseline."""
+
+    @pytest.mark.parametrize("ctype,mine,other", [("plan", "# Plan Review Checklist", "# Code Review Checklist"),
+                                                  ("impl", "# Code Review Checklist", "# Plan Review Checklist")])
+    def test_reviewer_gets_checklist_and_plan(self, git_project, fake_path, ctype, mine, other):
+        _init_cycle(git_project, ctype=ctype)
+        out, logs = _prompt(git_project, ctype=ctype)
+        assert mine in out and other not in out and "PLAN-ONE" in out
+        i = [out.index(x) for x in ("=== REVIEW GUIDE: CHECKLIST (tagteam package: checklists/",
+                                    f"=== REVIEW GUIDE: PLAN ({PLAN_DOC}) ===", "=== COMMAND ===")]
+        assert i == sorted(i)
+        assert any("review guide: checklist" in x and "plan" in x for x in logs)
+
+    def test_a_changed_plan_is_listed_for_the_reviewer_and_not_for_the_lead(self, git_project, fake_path):
+        _init_cycle(git_project)
+        (git_project / PLAN_DOC).write_text("# Plan\nPLAN-TWO\n", encoding="utf-8")
+        _commit(git_project, "revise")
+        out, _ = _prompt(git_project)
+        base, files = _listed(out)
+        assert files[:1] == [PLAN_DOC] and "1 file(s) changed" in out
+        assert f"git diff {base} -- <path>" in out
+        assert "+PLAN-TWO" in _sh(git_project, "diff", base, "--", PLAN_DOC)
+        lead, _ = _prompt(git_project, "lead")
+        assert h.CHANGE_SURFACE_HEADER not in lead and h.REVIEW_GUIDE_HEADER not in lead
+
+    @pytest.mark.parametrize("ctype", ["plan", "impl"])
+    def test_the_lead_prompt_is_what_the_old_code_built(self, git_project, fake_path, monkeypatch, ctype):
+        _init_cycle(git_project, ctype=ctype)
+        (git_project / PLAN_DOC).write_text("# Plan\nPLAN-TWO\n", encoding="utf-8")
+        _commit(git_project, "revise")
+        (git_project / "new.py").write_text("x\n", encoding="utf-8")
+
+        def never(*a, **k):
+            raise AssertionError("the lead's prompt went through the review guide")
+        for f in ("collect_review_guide", "_review_surface", "_guide_text"):
+            monkeypatch.setattr(h, f, never)
+        out, _ = _prompt(git_project, "lead", ctype)
+        state = {**state_mod.read_state(str(git_project)), "turn": "lead"}
+        surface = ""
+        if ctype == "impl":
+            base = _sh(git_project, "rev-parse", "HEAD~1").strip()
+            surface = (f"=== CHANGE SURFACE (baseline {base}) ===\n2 file(s) changed since the baseline:\n"
+                       f"  {PLAN_DOC}\n  new.py\n\nRead the diff yourself \u2014 do not rely on the lead's summary:\n"
+                       f"  git diff {base} -- <path>\n\n")
+        assert f"cycle-writing call (tagteam cycle add / tagteam cycle\ninit). When it succeeds, stop.\n\n{surface}" \
+               f"=== COMMAND ===\n{state['command']}\n\n=== HANDOFF CONTRACT" in out
+
+    def test_a_plan_without_changes_has_no_list(self, git_project, fake_path):
+        _init_cycle(git_project)
+        out, _ = _prompt(git_project)
+        assert h.CHANGE_SURFACE_HEADER not in out and "PLAN-ONE" in out
+
+    def test_a_commit_undone_in_the_working_tree_is_not_listed(self, git_project, fake_path):
+        _init_cycle(git_project)
+        (git_project / "app.py").write_text("two = 2\n", encoding="utf-8")
+        _commit(git_project, "change")
+        (git_project / "app.py").write_text("one = 1\n", encoding="utf-8")
+        assert "app.py" in cycle_mod.compute_scope_diff("feat-x", "plan", str(git_project))["paths"]
+        assert h.CHANGE_SURFACE_HEADER not in _prompt(git_project)[0]
+
+    def test_an_implementation_without_changes_keeps_the_warning(self, git_project, fake_path):
+        _init_cycle(git_project, ctype="impl")
+        assert "No files are attributable" in _prompt(git_project, ctype="impl")[0]
+
+    @pytest.mark.parametrize("ctype", ["plan", "impl"])
+    def test_untracked_files_are_marked(self, git_project, fake_path, ctype):
+        _init_cycle(git_project, ctype=ctype)
+        (git_project / "app.py").write_text("two = 2\n", encoding="utf-8")
+        (git_project / "new.py").write_text("x\n", encoding="utf-8")
+        (git_project / "pkg").mkdir()
+        (git_project / "pkg/a.py").write_text("x\n", encoding="utf-8")
+        files = _listed(_prompt(git_project, ctype=ctype)[0])[1]
+        assert files == ["app.py", "new.py" + h.UNTRACKED_MARK, "pkg/" + h.UNTRACKED_MARK]
+
+
+class TestCollectReviewGuide:
+    OWN = "docs/checklists/plan_review.md"
+
+    @pytest.fixture
+    def root(self, tmp_path):
+        root = tmp_path / "proj"
+        for d in ("docs/phases", "docs/checklists"):
+            (root / d).mkdir(parents=True)
+        (root / PLAN_DOC).write_text("THE-PLAN", encoding="utf-8")
+        return root
+
+    @staticmethod
+    def _package(g):
+        assert g["checklist"][0] == "tagteam package: checklists/plan_review.md"
+        assert g["checklist"][1].startswith("# Plan Review Checklist")
+
+    def test_own_checklist_wins(self, root):
+        (root / self.OWN).write_text("MINE", encoding="utf-8")
+        g = h.collect_review_guide("feat-x", "plan", root)
+        assert g == {"checklist": (self.OWN, "MINE"), "plan": (PLAN_DOC, "THE-PLAN"), "notes": []}
+
+    def test_absent_checklist_is_the_silent_normal_case(self, root):
+        g = h.collect_review_guide("feat-x", "plan", root)
+        self._package(g)
+        assert g["notes"] == []
+
+    @pytest.mark.parametrize("bad", ["blank", "folder", "link", "linked parent", "fifo", "unreadable"])
+    @pytest.mark.parametrize("which", ["checklist", "plan"])
+    def test_an_unusable_file_costs_its_own_block_only(self, root, tmp_path, which, bad):
+        f = root / (self.OWN if which == "checklist" else PLAN_DOC)
+        other = tmp_path / "outside"
+        other.mkdir()
+        (other / f.name).write_text("OUTSIDE", encoding="utf-8")
+        if f.exists():
+            f.unlink()
+        if bad == "blank":
+            f.write_text(" \n", encoding="utf-8")
+        elif bad == "folder":
+            f.mkdir()
+        elif bad in ("link", "linked parent"):
+            try:
+                if bad == "link":
+                    f.symlink_to(other / f.name)
+                else:
+                    f.parent.rmdir()
+                    f.parent.symlink_to(other, target_is_directory=True)
+            except OSError:
+                pytest.skip("no symlinks here")
+        elif bad == "fifo":
+            if not hasattr(os, "mkfifo"):
+                pytest.skip("no FIFOs here")
+            os.mkfifo(f)
+        else:
+            f.write_text("SECRET", encoding="utf-8")
+            f.chmod(0)
+            if os.access(f, os.R_OK):
+                pytest.skip("this user can read anything")
+        g = h.collect_review_guide("feat-x", "plan", root)
+        out = h.render_review_guide(g)
+        assert "OUTSIDE" not in out and "SECRET" not in out
+        assert len(g["notes"]) == 1 and f.name.split(".")[0] in g["notes"][0] or bad == "linked parent"
+        self._package(g)
+        if which == "plan":
+            assert g["plan"] is None and "=== REVIEW GUIDE: PLAN" not in out
+        else:
+            assert g["plan"] == (PLAN_DOC, "THE-PLAN")
+
+    def test_missing_plan(self, root):
+        (root / PLAN_DOC).unlink()
+        g = h.collect_review_guide("feat-x", "plan", root)
+        assert g["plan"] is None and "absent" in g["notes"][0]
+        self._package(g)
+
+    def test_no_package_checklist_either(self, root, monkeypatch):
+        monkeypatch.setattr(h, "__file__", str(root / "gone" / "headless.py"))
+        g = h.collect_review_guide("feat-x", "plan", root)
+        assert g["checklist"] is None and g["plan"] and "no checklist" in g["notes"][0]
+
+    def test_not_utf8(self, root):
+        (root / PLAN_DOC).write_bytes(b"before \xff after")
+        assert h.collect_review_guide("feat-x", "plan", root)["plan"][1] == "before \ufffd after"
+
+    @pytest.mark.parametrize("name", ["", ".", "..", "../secret", "a/b", "/etc/x", "a\\b", "C:x", "a\0b", "a/", None])
+    def test_phase_name_must_be_one_component(self, root, name, monkeypatch):
+        (root / "docs/secret.md").write_text("SECRET", encoding="utf-8")
+        g = h.collect_review_guide(name, "plan", root)
+        assert g["plan"] is None
+        self._package(g)
+        # and it is checked before the scope lookup too
+        monkeypatch.setattr(cycle_mod, "compute_scope_diff", lambda *a, **k: pytest.fail("looked up"))
+        assert h.collect_change_surface(name, "plan", root, for_review=True) is None
+
+    @pytest.mark.parametrize("which,limit", [("checklist", h.REVIEW_CHECKLIST_MAX_BYTES),
+                                             ("plan", h.REVIEW_PLAN_MAX_BYTES)])
+    def test_over_the_limit_is_cut_and_says_so(self, root, monkeypatch, which, limit):
+        rel = self.OWN if which == "checklist" else PLAN_DOC
+        # a two-byte character sits across the cut
+        data = b"a" * (limit - 1) + "\u00e9".encode() + b"TAIL" * 50_000
+        (root / rel).write_bytes(data)
+        read, real = [], os.read
+        monkeypatch.setattr(os, "read", lambda fd, n: read.append(len(b := real(fd, n))) or b)
+        source, text = h.collect_review_guide("feat-x", "plan", root)[which]
+        assert source == rel
+        assert text.startswith("a" * (limit - 1) + "\n\n[cut: ") and "TAIL" not in text and "\ufffd" not in text
+        assert f"first {limit} of {len(data)} bytes. Open {rel} and read the rest" in text
+        assert max(read) <= limit + 1 and sum(read) < limit + 5000      # the other file is small
+
+    def test_exactly_the_limit_is_whole(self, root):
+        (root / PLAN_DOC).write_bytes(b"b" * h.REVIEW_PLAN_MAX_BYTES)
+        assert h.collect_review_guide("feat-x", "plan", root)["plan"][1] == "b" * h.REVIEW_PLAN_MAX_BYTES
 
 
 # ------------------------------------------------ Phase 80: atomic marker ----

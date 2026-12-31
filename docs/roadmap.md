@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 103: The reviewer's prompt carries the review guide (review-guide-in-the-prompt)
-- **Status:** 🔄 In progress. Plan in review.
+- **Status:** 🔄 In review. Plan approved round 2 (2026-12-30).
 - **Description:** When tagteam starts the reviewer (`tagteam review`, headless watcher), its prompt also carries the review checklist, the plan's text and, for plans, the changed files. Phase 102 found that this made reviews miss fewer blocking defects, by a narrow margin. Arbiter request, 2026-12-30. See `docs/phases/review-guide-in-the-prompt.md`.
 
 ### Phase 102: Does a more detailed prompt make one-window reviews better? (review-guide-measured)

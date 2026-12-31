@@ -292,6 +292,18 @@ def _old_project(root: Path) -> dict[str, bytes]:
     return {k: (root / k).read_bytes() for k in keep}
 
 
+def test_installed_wheel_has_the_review_checklists(wheel_venv, tmp_path):
+    """Phase 103: the reviewer's prompt falls back to the package's checklists."""
+    code = ("import json, sys; from tagteam import headless as h\n"
+            "print(json.dumps([h.__file__, [h.collect_review_guide('x', t, sys.argv[1]) for t in ('plan', 'impl')]]))")
+    r = subprocess.run([wheel_venv["python"], "-I", "-c", code, str(tmp_path)], capture_output=True, text=True,
+                       cwd=tmp_path)
+    assert r.returncode == 0, r.stderr
+    where, guides = json.loads(r.stdout)
+    assert "site-packages" in where
+    assert [g["checklist"][1].splitlines()[0] for g in guides] == ["# Plan Review Checklist", "# Code Review Checklist"]
+
+
 @pytest.mark.parametrize("plugin", ["absent", "present"])
 def test_installed_wheel_migrates_old_project(wheel_venv, tmp_path, monkeypatch, plugin):
     from tests._plugin_env import fake_plugin, no_cli
