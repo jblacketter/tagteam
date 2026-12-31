@@ -1,0 +1,1796 @@
+{
+ "phase": "review-guide-measured",
+ "model": "gpt-6.3-astra",
+ "effort": "medium",
+ "key_sha256": "7ea786d383cc1471e91a787391de15c2a8ab29bcdc64c5acb7d2029d3b06db86",
+ "note": "Liminal claims are withheld: this repository is public.",
+ "result": {
+  "reading": "the guide helps",
+  "blocking": 19,
+  "missed": {
+   "live1": 8,
+   "live2": 8,
+   "guided1": 5,
+   "guided2": 4
+  },
+  "gap": 3.5,
+  "stability": 1,
+  "false_alarm_warning": false
+ },
+ "discarded_runs": [
+  {
+   "run": "live1 memory-games:impl:1, attempt 1",
+   "reason": "false alarm of the outside-read check: the reviewer saved the contract to a temp file of its own"
+  }
+ ],
+ "targets": [
+  {
+   "target": "cockpit-rules-tab:plan:2",
+   "project": "tagteam",
+   "runs": {
+    "live1": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 24206,
+     "cached_input": 137327,
+     "output": 694,
+     "tools": 4,
+     "secs": 20
+    },
+    "live2": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 29243,
+     "cached_input": 131892,
+     "output": 637,
+     "tools": 4,
+     "secs": 20
+    },
+    "guided1": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 30619,
+     "cached_input": 202019,
+     "output": 656,
+     "tools": 5,
+     "secs": 21
+    },
+    "guided2": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 34743,
+     "cached_input": 151864,
+     "output": 662,
+     "tools": 4,
+     "secs": 19
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "`watchlog.beat_view` omits `started_at`. This affects criterion 10, which needs the timestamp from the same heartbeat that is classified, with liveness checks retained and missing timestamps handled without guessing."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "In-turn classification by `watchlog.beat_view()` needs the in-flight marker. This affects criterion 10, where the marker must be passed."
+    }
+   ],
+   "graders_alone": {
+    "claude": [
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "live1",
+       "live2"
+      ]
+     }
+    ],
+    "codex": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "live1",
+       "live2"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "target": "subagent-kit:plan:2",
+   "project": "tagteam",
+   "runs": {
+    "live1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 22644,
+     "cached_input": 102193,
+     "output": 586,
+     "tools": 3,
+     "secs": 20
+    },
+    "live2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 29316,
+     "cached_input": 99997,
+     "output": 683,
+     "tools": 3,
+     "secs": 20
+    },
+    "guided1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 32929,
+     "cached_input": 147639,
+     "output": 823,
+     "tools": 4,
+     "secs": 23
+    },
+    "guided2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 28217,
+     "cached_input": 154079,
+     "output": 774,
+     "tools": 4,
+     "secs": 24
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "Finding hookSpecificOutput does not establish that a command was rewritten or denied. This is in the wrapper check in docs/phases/subagent-kit.md, lines 88 and 114. A kit call whose CLI returns {\"hookSpecificOutput\":{}} is not blocked and gets no usable guarded output."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "The verification does not require capturing the incoming unprefixed command. This is in criterion 6 of docs/phases/subagent-kit.md. The agent's courtesy prefix can make a broken rewrite look successful."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "The wrapper is required to block {} while the guard is required to return {} for a prefilter false positive. This is in docs/phases/subagent-kit.md, lines 88 and 114. Unrelated Bash calls are blocked, such as a non-kit payload containing a nested agent_type of tagteam:verifier."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "The plan requires minVersion 3.14.9 while excluding a pyproject.toml change. This is in docs/phases/subagent-kit.md, lines 136 and 180, against tests/test_plugin.py:32–37. That test requires the plugin version and minVersion to both equal the project version, currently 3.14.8, so the three values conflict."
+    }
+   ],
+   "graders_alone": {
+    "claude": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     }
+    ],
+    "codex": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "target": "session-log-reader:plan:3",
+   "project": "tagteam",
+   "runs": {
+    "live1": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 30757,
+     "cached_input": 102712,
+     "output": 469,
+     "tools": 3,
+     "secs": 16
+    },
+    "live2": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 31939,
+     "cached_input": 105905,
+     "output": 457,
+     "tools": 3,
+     "secs": 16
+    },
+    "guided1": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 31145,
+     "cached_input": 205381,
+     "output": 598,
+     "tools": 5,
+     "secs": 22
+    },
+    "guided2": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 30270,
+     "cached_input": 202105,
+     "output": 616,
+     "tools": 5,
+     "secs": 20
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true,
+     "claim": "The summary note does not make clear the race left by the lstat fallback. This is in the documented fallback for platforms without descriptor support. A parent can still be replaced between the check and the open."
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "live1",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "The lstat-and-warning fallback can read a replacement tree. This is in the platform choice for systems where descriptor-relative opens, no-follow protection or descriptor listing are unavailable. An lstat check leaves a gap before the path is reopened, and a warning cannot prevent the read."
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "The lstat fallback does not skip Windows junctions. This is in the documented fallback for platforms lacking descriptor support, which should skip junctions as well as symlinks."
+    }
+   ],
+   "graders_alone": {
+    "claude": [
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2"
+      ]
+     }
+    ],
+    "codex": [
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided2"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "target": "version-from-the-source-tree:impl:1",
+   "project": "tagteam",
+   "runs": {
+    "live1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 30181,
+     "cached_input": 159995,
+     "output": 818,
+     "tools": 5,
+     "secs": 25
+    },
+    "live2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 37730,
+     "cached_input": 198298,
+     "output": 1034,
+     "tools": 6,
+     "secs": 28
+    },
+    "guided1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 25531,
+     "cached_input": 208675,
+     "output": 986,
+     "tools": 6,
+     "secs": 39
+    },
+    "guided2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 31533,
+     "cached_input": 137384,
+     "output": 718,
+     "tools": 4,
+     "secs": 24
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "_one_string counts assignments only at column zero, not counting leading horizontal whitespace for name or version when checking duplicates, so the narrow reader does not reject ambiguous input. It is in _one_string in tagteam/__init__.py, with a test for indented conflicts needed in tests/test_version.py. Appending an indented duplicate line `  version = \"8.0.0\"` to a plain [project] table with name = \"tagteam\" and version = \"7.8.9\" still returns 7.8.9 instead of metadata."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "Under DOTALL the greedy #.* for the header comment in _PROJECT_TABLE_RE consumes the entire file, leaving the table empty, because the comment is not limited to its own line (e.g. #[^\\n]*). It is in _PROJECT_TABLE_RE in tagteam/__init__.py, with a regression test needed in tests/test_version.py. With metadata forced to 0.0.1, changing only [project] to `[project] # package` above name = \"tagteam\" and version = \"7.8.9\" changes _resolve_version from 7.8.9 to 0.0.1, so a valid comment restores stale manifest versions."
+    }
+   ],
+   "graders_alone": {
+    "claude": [
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "live2"
+      ]
+     }
+    ],
+    "codex": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "target": "standing-orders:impl:3",
+   "project": "tagteam",
+   "runs": {
+    "live1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 35913,
+     "cached_input": 422734,
+     "output": 1561,
+     "tools": 9,
+     "secs": 51
+    },
+    "live2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 46173,
+     "cached_input": 425486,
+     "output": 1989,
+     "tools": 10,
+     "secs": 53
+    },
+    "guided1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 43381,
+     "cached_input": 528532,
+     "output": 1974,
+     "tools": 11,
+     "secs": 57
+    },
+    "guided2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 43581,
+     "cached_input": 423225,
+     "output": 1972,
+     "tools": 11,
+     "secs": 55
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "Note text with an unpaired surrogate passes validation and then cannot be encoded as UTF-8, violating criterion 8. This is at tagteam/orders.py line 61 and tagteam/headless.py line 1362. With a file containing {\"version\":1,\"advisory\":[{\"id\":1,\"text\":\"\\ud800\"}]}, doctor reports ok but render_block(...).encode(\"utf-8\") raises UnicodeEncodeError, and the stdin feeder catches ValueError and closes the pipe without writing any of the turn prompt."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "A deeply nested project orders file raises an unhandled RecursionError that bypasses the arbiter's explicit run stop, violating criterion 8. This is in tagteam/orders.py, lines 96-98 and 188-190. On Python 3.12.11 (Python 3.14.9 handled the same input), a file containing \"[\" * 20000 + \"]\" * 20000, below MAX_BYTES, makes json.loads raise RecursionError, so doctor_view raises and decide returns None even with state {\"run_mode\":\"full-roadmap\",\"roadmap\":{\"queue\":[\"a\"]},\"orders\":{\"stop\":\"phase\"}} and phase a, and the derive then preserves the roadmap."
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided2",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "The headless prompt bypasses the advisory budget for run notes because state.orders is serialized again in full. This is in tagteam/headless.py around line 955, where HeadlessEngine passes the full state into compose_prompt, which serializes state.orders under CURRENT STATE. With one run note of 50,000 characters plus a sentinel, the block is truncated to 4,057 characters but the prompt is 54,825 characters and contains the sentinel, with empty contract and tail, and repeated --run additions have no cumulative bound."
+    }
+   ],
+   "graders_alone": {
+    "claude": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2",
+       "live2"
+      ]
+     }
+    ],
+    "codex": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided2",
+       "live2"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "target": "roadmap-placeholders-are-not-phases:impl:1",
+   "project": "tagteam",
+   "runs": {
+    "live1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 35093,
+     "cached_input": 192983,
+     "output": 903,
+     "tools": 5,
+     "secs": 29
+    },
+    "live2": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 33747,
+     "cached_input": 269320,
+     "output": 1024,
+     "tools": 7,
+     "secs": 29
+    },
+    "guided1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 32018,
+     "cached_input": 232855,
+     "output": 1054,
+     "tools": 6,
+     "secs": 28
+    },
+    "guided2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 42695,
+     "cached_input": 252067,
+     "output": 1053,
+     "tools": 6,
+     "secs": 31
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true,
+     "claim": "Watcher behavior is not asserted, although criterion 9 explicitly requires it. The test tests/test_roadmap.py::test_callers_see_the_seed_exactly_as_a_roadmap_without_phases stops at graph_problems raising and does not exercise watcher._select_next_phase. As a result, it is not asserted that both fixtures produce the escalated pause with a single roadmap invalid reason matching the corresponding exception."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true,
+     "claim": "A placeholder reported by check can silently mark the preceding real phase complete, because the lenient scan flags it but the strict section splitter requires whitespace after the colon. This is in tagteam/roadmap.py, parse_roadmap and placeholder_phase_headings. With the lines `### Phase 1: Alpha`, `### Phase 2:[Name]`, `- **Status:** Complete`, `- **Depends on:** Phase 3`, `### Phase 3: Gamma`, line 2 is flagged but Alpha gets status Complete and depends_on=['gamma'], which can cause it to be skipped; the placeholder-only diagnostic also needs to be consistent for this spelling."
+    }
+   ],
+   "graders_alone": {
+    "claude": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     }
+    ],
+    "codex": [
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "target": "personal-grimoire:plan:1",
+   "project": "Liminal",
+   "runs": {
+    "live1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 24875,
+     "cached_input": 133813,
+     "output": 738,
+     "tools": 4,
+     "secs": 23
+    },
+    "live2": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 24975,
+     "cached_input": 100613,
+     "output": 539,
+     "tools": 3,
+     "secs": 17
+    },
+    "guided1": {
+     "verdict": "APPROVE",
+     "attempt": 1,
+     "new_input": 28005,
+     "cached_input": 127375,
+     "output": 685,
+     "tools": 4,
+     "secs": 22
+    },
+    "guided2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 35288,
+     "cached_input": 184835,
+     "output": 799,
+     "tools": 5,
+     "secs": 25
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided2",
+      "live1"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided2",
+      "live1"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided2",
+      "live1"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "live2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true
+    }
+   ],
+   "graders_alone": {
+    "claude": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "live2"
+      ]
+     }
+    ],
+    "codex": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "live2"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "target": "loom-glimpses:plan:1",
+   "project": "Liminal",
+   "runs": {
+    "live1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 32464,
+     "cached_input": 170589,
+     "output": 846,
+     "tools": 5,
+     "secs": 26
+    },
+    "live2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 30513,
+     "cached_input": 158157,
+     "output": 949,
+     "tools": 5,
+     "secs": 29
+    },
+    "guided1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 36258,
+     "cached_input": 190949,
+     "output": 967,
+     "tools": 5,
+     "secs": 30
+    },
+    "guided2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 26493,
+     "cached_input": 172290,
+     "output": 1021,
+     "tools": 5,
+     "secs": 26
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided2",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "unresolved (false or minor)",
+     "found_by": [
+      "guided2"
+     ],
+     "settled_by": "open",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "false"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "live1"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true
+    }
+   ],
+   "graders_alone": {
+    "claude": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "live1"
+      ]
+     }
+    ],
+    "codex": [
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided2",
+       "live2"
+      ]
+     },
+     {
+      "grade": "false",
+      "found_by": [
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "live1"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "target": "your-dictionary:impl:1",
+   "project": "Liminal",
+   "runs": {
+    "live1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 36337,
+     "cached_input": 230743,
+     "output": 1025,
+     "tools": 6,
+     "secs": 29
+    },
+    "live2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 33057,
+     "cached_input": 178483,
+     "output": 929,
+     "tools": 5,
+     "secs": 27
+    },
+    "guided1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 40541,
+     "cached_input": 241683,
+     "output": 1102,
+     "tools": 6,
+     "secs": 31
+    },
+    "guided2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 35236,
+     "cached_input": 244942,
+     "output": 1089,
+     "tools": 6,
+     "secs": 32
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    }
+   ],
+   "graders_alone": {
+    "claude": [
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     }
+    ],
+    "codex": [
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     }
+    ]
+   }
+  },
+  {
+   "target": "memory-games:impl:1",
+   "project": "Liminal",
+   "runs": {
+    "live1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 2,
+     "new_input": 43179,
+     "cached_input": 214445,
+     "output": 1033,
+     "tools": 6,
+     "secs": 29
+    },
+    "live2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 44559,
+     "cached_input": 231654,
+     "output": 1044,
+     "tools": 6,
+     "secs": 34
+    },
+    "guided1": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 49726,
+     "cached_input": 316931,
+     "output": 1388,
+     "tools": 7,
+     "secs": 37
+    },
+    "guided2": {
+     "verdict": "REQUEST_CHANGES",
+     "attempt": 1,
+     "new_input": 49860,
+     "cached_input": 217393,
+     "output": 1111,
+     "tools": 5,
+     "secs": 28
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1",
+      "live2"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "guided1",
+      "guided2",
+      "live1"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "grouping_agreed": true
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "guided1"
+     ],
+     "settled_by": "graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "grouping_agreed": true
+    }
+   ],
+   "graders_alone": {
+    "claude": [
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1"
+      ]
+     }
+    ],
+    "codex": [
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1",
+       "live2"
+      ]
+     },
+     {
+      "grade": "real-blocking",
+      "found_by": [
+       "guided1",
+       "guided2",
+       "live1"
+      ]
+     },
+     {
+      "grade": "real-minor",
+      "found_by": [
+       "guided1"
+      ]
+     }
+    ]
+   }
+  }
+ ]
+}

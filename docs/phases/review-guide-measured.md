@@ -2,8 +2,13 @@
 
 ## Status
 - [x] Plan review: approved round 3 (2026-12-30)
-- [ ] Runs and grading
+- [x] Runs and grading: 40 of 40, one repeated (2026-12-30)
 - [ ] Results review
+
+## Outcome
+**The guide helps, by a narrow margin.** Missed blocking defects, of 19: live 8 and 8, guided 5 and 4. Gap 3.5, stability 1, and both graders alone agree on the direction (3.5 and 2.5). No false alarm warning.
+One different ruling on any of three findings would bring the gap to 2.5, under the line. Proposed next, for the arbiter to decide: a phase that adds the guide to the live prompt.
+Details: `docs/research/2026-12-30-review-guide-measured/README.md`.
 
 ## Summary
 Arbiter request, 2026-12-30, after Phase 101: compare the prompt a one-window reviewer really gets with the more detailed one used in that experiment.
@@ -150,11 +155,11 @@ runs stop at +15. Reviews run four at a time, each in its own copy.
 - Scripts, copies, logs, the key and all Liminal text stay in the ignored `.tagteam/review-guide-measured/`.
 
 ## Success Criteria
-- [ ] All ten targets are complete, or the missing ones are named with the reason.
-- [ ] The two prompts of a target differ only by the guide, and the live one has a working diff, checked by script at every build.
-- [ ] Pass labels and launch order are written before the first run.
-- [ ] Every run passed the checks above, and the discarded ones are listed.
-- [ ] The key's sha256 is recorded before grading and matches at the count.
-- [ ] Every blocking grade names its trigger, evidence and consequence, and both graders' answers are kept.
-- [ ] The result is read with the table above, unchanged.
-- [ ] No Liminal content is committed.
+- [x] All ten targets are complete, or the missing ones are named with the reason.
+- [x] The two prompts of a target differ only by the guide, and the live one has a working diff, checked by script at every build.
+- [x] Pass labels and launch order are written before the first run.
+- [x] Every run passed the checks above, and the discarded ones are listed.
+- [x] The key's sha256 is recorded before grading and matches at the count.
+- [x] Every blocking grade names its trigger, evidence and consequence, and both graders' answers are kept.
+- [x] The result is read with the table above, unchanged.
+- [x] No Liminal content is committed.
