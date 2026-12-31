@@ -36,9 +36,9 @@ Codex session log that made it. Inline: `tagteam review`, 2026-12-30. Headless: 
   and fresh reviews in `workspace-write`, and nothing here shows what a review missed.
 
 ## Outcome
-**A warning against fresh reviews**, by the table below: they missed 13 of 39 blocking defects, the carried session 8. The gap is 5, with 10 complete pairs. It is not proof: the
-split could be chance, and it disappears when minor defects count too. Details, checks and deviations are in the research document. Recommendation: try keeping the
-reviewer's session within a phase, as a phase of its own.
+**A warning against fresh reviews**, by the table below: they missed 13 of the 39 defects graded blocking, the carried session 8. The gap is 5, with 10 complete pairs. It depends on
+the grader (5 with Claude's grades alone, 1 with Codex's), and one of the 39 is a known replay artifact (gap 6 without it). Checks and deviations are in the research document.
+Recommendation: keep one-window mode, and compare the live prompt with the detailed one before any product change.
 
 ## Scope
 **In:** a paired replay of 10 past submissions, blind grading, a results document, a recommendation.
