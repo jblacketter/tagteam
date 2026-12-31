@@ -21,6 +21,7 @@ Design reference: docs/phases/headless-turn-engine-30-arc.md.
 
 from __future__ import annotations
 
+import codecs
 import json
 import os
 import re
@@ -33,7 +34,7 @@ import threading
 import time
 from dataclasses import dataclass, field
 from datetime import datetime, timezone
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 from typing import Callable
 
 from tagteam.config import HEADLESS_PROVIDERS, get_headless_spec, validate_config
@@ -819,6 +820,19 @@ PROJECT_CONTEXT_MAX_CHARS = 12000
 #: Ceiling on listed change-surface paths before the list is summarised.
 CHANGE_SURFACE_MAX_PATHS = 60
 
+#: `git diff <baseline> -- <path>` prints nothing for such a file (Phase 103).
+UNTRACKED_MARK = "  (new, not tracked: open it)"
+
+# --- Phase 103: the review guide -------------------------------------------
+# The checklist and the plan's text in the reviewer's prompt, as measured in
+# Phase 102 (docs/research/2026-12-30-review-guide-measured/).
+
+REVIEW_GUIDE_HEADER = "=== REVIEW GUIDE"
+
+#: Limits in bytes, applied while reading. The prompt says when one cut a file.
+REVIEW_PLAN_MAX_BYTES = 48_000
+REVIEW_CHECKLIST_MAX_BYTES = 16_000
+
 
 def select_context_file(project_root: str | Path, provider: str) -> Path | None:
     """Pick the project context file worth injecting for ``provider``.
@@ -873,13 +887,20 @@ def render_project_context(context: tuple[str, str] | None) -> str:
 
 
 def collect_change_surface(phase: str, cycle_type: str,
-                           project_root: str | Path) -> dict | None:
+                           project_root: str | Path, *,
+                           for_review: bool = False) -> dict | None:
     """Scope-diff for an impl cycle, or None when it does not apply.
 
     Reuses ``cycle.compute_scope_diff`` so the reviewer sees exactly the paths
     an impl-review audit attributes to this phase — pre-existing drift and
     tagteam's own bookkeeping artifacts already filtered out.
+
+    Phase 103: ``for_review`` (the reviewer's turn only) also answers for a plan
+    cycle, when something changed, and adds ``untracked``: the listed paths for
+    which ``git diff`` prints nothing.
     """
+    if for_review and phase:
+        return _review_surface(phase, cycle_type, project_root)
     if cycle_type != "impl" or not phase:
         return None
     try:
@@ -895,6 +916,40 @@ def collect_change_surface(phase: str, cycle_type: str,
         return None
 
 
+def _review_surface(phase: str, cycle_type: str, project_root: str | Path) -> dict | None:
+    plan = cycle_type == "plan"
+    if plan:
+        if not _plain_component(phase):
+            return None
+        try:
+            from tagteam.cycle import compute_scope_diff
+            scope = compute_scope_diff(phase, cycle_type, str(project_root))
+        except Exception:
+            return None
+    else:
+        scope = collect_change_surface(phase, cycle_type, project_root)
+    if not scope:
+        return None
+    try:
+        from tagteam.cycle import _git, _porcelain_path
+        paths = scope.get("paths") or []
+        rc, out = _git(str(project_root), "status", "--porcelain")
+        new = {_porcelain_path(x) for x in out.splitlines() if x.startswith("?? ")} if rc == 0 else set()
+        scope["untracked"] = [p for p in paths if p in new]
+        if plan:
+            # A commit undone in the working tree is still "committed since the
+            # baseline", but its diff is empty: list only what really differs.
+            rc, out = _git(str(project_root), "diff", "--name-only", scope["diff_base"])
+            if rc != 0:
+                return None
+            differs = set(out.splitlines()) | {x.strip('"') for x in out.splitlines()}
+            scope["paths"] = [p for p in paths if p in new or p in differs]
+    except Exception:
+        return None if plan else scope
+    # An empty list means "something is missing" for an implementation only.
+    return scope if scope.get("paths") or not plan else None
+
+
 def render_change_surface(scope: dict | None) -> str:
     """Render the change-surface block (empty string when unavailable)."""
     if not scope:
@@ -906,13 +961,87 @@ def render_change_surface(scope: dict | None) -> str:
                 "changes, say so rather than reviewing an empty diff.")
     else:
         shown = paths[:CHANGE_SURFACE_MAX_PATHS]
-        listing = "\n".join(f"  {p}" for p in shown)
+        new = set(scope.get("untracked") or [])
+        listing = "\n".join(f"  {p}{UNTRACKED_MARK if p in new else ''}" for p in shown)
         if len(paths) > len(shown):
             listing += f"\n  … and {len(paths) - len(shown)} more"
         body = (f"{len(paths)} file(s) changed since the baseline:\n{listing}\n\n"
                 f"Read the diff yourself — do not rely on the lead's summary:\n"
                 f"  git diff {base} -- <path>")
     return f"{CHANGE_SURFACE_HEADER} (baseline {base}) ===\n{body}\n\n"
+
+
+def _plain_component(name: object) -> bool:
+    """One ordinary path component, on any platform: safe to join to a folder."""
+    return (isinstance(name, str) and name not in ("", ".", "..") and "\0" not in name
+            and PureWindowsPath(name).name == name)
+
+
+def _guide_text(root: Path, rel: str, limit: int) -> tuple[str | None, str]:
+    """(text, "") or (None, why). "absent" is the one `why` that is no fault.
+    Bounded, and never through a link (`safe_read`)."""
+    from tagteam.safe_read import read_bounded
+    try:
+        r = read_bounded(root, rel, limit, truncate=True)
+    except Exception as e:
+        return None, f"{rel} unreadable ({e.__class__.__name__})"
+    if r.state != "file":
+        return None, r.state if r.state == "absent" else (r.detail or r.state)
+    # final=False drops a character that the cut split.
+    text = (codecs.getincrementaldecoder("utf-8")("replace").decode(r.data or b"", final=not r.truncated)
+            .replace("\r\n", "\n").strip())
+    if not text:
+        return None, f"{rel} is blank"
+    if r.truncated:
+        text += (f"\n\n[cut: this shows the first {limit} of {r.size} bytes. Open {rel} and read the rest "
+                 f"before you decide]")
+    return text, ""
+
+
+def collect_review_guide(phase: str, cycle_type: str, project_root: str | Path) -> dict:
+    """Phase 103: what the reviewer is handed besides the diff.
+
+    ``{"checklist": (source, text) | None, "plan": (source, text) | None,
+    "notes": [why something was not used]}``. The project's own checklist wins;
+    the package's stands in when it is absent or unusable. A failure costs its
+    own block, never the turn.
+    """
+    guide: dict = {"checklist": None, "plan": None, "notes": []}
+    if cycle_type not in ("plan", "impl"):
+        return guide
+    root = Path(project_root)
+    name = "code_review.md" if cycle_type == "impl" else "plan_review.md"
+    rel = f"docs/checklists/{name}"
+    text, why = _guide_text(root, rel, REVIEW_CHECKLIST_MAX_BYTES)
+    if text is None:
+        if why != "absent":
+            guide["notes"].append(f"{why}; using the package's checklist")
+        rel = f"tagteam package: checklists/{name}"
+        text, why = _guide_text(Path(__file__).parent / "data", f"checklists/{name}", REVIEW_CHECKLIST_MAX_BYTES)
+        if text is None:
+            guide["notes"].append(f"no checklist: the package's {name}: {why}")
+    if text is not None:
+        guide["checklist"] = (rel, text)
+    if not _plain_component(phase):
+        guide["notes"].append("no plan: the phase name is not a plain file name")
+        return guide
+    rel = f"docs/phases/{phase}.md"
+    text, why = _guide_text(root, rel, REVIEW_PLAN_MAX_BYTES)
+    if text is None:
+        guide["notes"].append(f"no plan: {rel} is absent" if why == "absent" else f"no plan: {why}")
+    else:
+        guide["plan"] = (rel, text)
+    return guide
+
+
+def render_review_guide(guide: dict | None) -> str:
+    """Render the guide's blocks (empty string when there is nothing)."""
+    out = ""
+    for key, title in (("checklist", "CHECKLIST"), ("plan", "PLAN")):
+        part = (guide or {}).get(key)
+        if part:
+            out += f"{REVIEW_GUIDE_HEADER}: {title} ({part[0]}) ===\n{part[1]}\n\n"
+    return out
 
 
 def _standing_orders_block(state: dict, project_root: str | Path) -> str:
@@ -938,7 +1067,8 @@ def compose_prompt(*, role: str, agent_name: str, project_root: str | Path,
                    project_context: tuple[str, str] | None = None,
                    change_surface: dict | None = None,
                    skill_source: str = "project",
-                   orders_block: str = "") -> str:
+                   orders_block: str = "",
+                   review_guide: dict | None = None) -> str:
     """Build the bounded turn context sent on stdin."""
     command = state.get("command") or STANDARD_TURN_COMMAND
     start = parse_start_command(command)
@@ -962,6 +1092,7 @@ def compose_prompt(*, role: str, agent_name: str, project_root: str | Path,
         f"{orders_block}"
         f"{ctx}"
         f"{surface}"
+        f"{render_review_guide(review_guide)}"
         f"=== COMMAND ===\n{command}\n\n"
         f"=== HANDOFF CONTRACT ({skill_source}) ===\n"
         f"{skill_text.rstrip()}\n\n"
@@ -2269,12 +2400,20 @@ class HeadlessEngine:
             self._log(f"   headless: project context from {project_context[0]}")
         change_surface = collect_change_surface(ident.target_phase,
                                                 ident.target_type,
-                                                self.project_root)
+                                                self.project_root,
+                                                for_review=role == "reviewer")
         if change_surface:
             self._log(f"   headless: change surface "
                       f"{len(change_surface.get('paths') or [])} path(s)")
+        # Phase 103: the reviewer alone also gets the checklist and the plan.
+        review_guide = None
+        if role == "reviewer":
+            review_guide = collect_review_guide(ident.target_phase, ident.target_type, self.project_root)
+            sizes = [f"{k} {len(review_guide[k][1])} chars" for k in ("checklist", "plan") if review_guide[k]]
+            self._log("   headless: review guide: " + "; ".join((sizes or ["none"]) + review_guide["notes"]))
         prompt = compose_prompt(role=role, agent_name=spec.agent_name,
                                 project_root=self.project_root, state=state,
+                                review_guide=review_guide,
                                 skill_text=skill_text, tail_entries=tail,
                                 tail_n=self.tail_n, interjections=notes,
                                 project_context=project_context,

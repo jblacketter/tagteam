@@ -1,0 +1,25 @@
+{
+  "state": "approved",
+  "ready_for": null,
+  "round": 2,
+  "phase": "review-guide-in-the-prompt",
+  "type": "plan",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-31",
+  "baseline": {
+    "sha": "1b118f79b5160d19ca81c0b1471d1d3fbd480043",
+    "dirty_paths": [],
+    "captured_at": "2026-12-31T05:57:25.475771+00:00",
+    "source": "plan-init"
+  },
+  "impl_boundary": {
+    "sha": "3d1035031d90015b67097dba56fd0994f205f0c8",
+    "dirty": {
+      "docs/handoffs/review-guide-in-the-prompt_plan_rounds.jsonl": "aa738931ec5e96bf9c3adcb69cd31db2f3b8eb3bdfe4fc84130991f842f4f1dc",
+      "docs/handoffs/review-guide-in-the-prompt_plan_status.json": "c4ce5854b9160bebdfe6aa511d9351df180e321cc5b5c73687578c31a6f6ad68"
+    },
+    "captured_at": "2026-12-31T05:59:07.503119+00:00",
+    "source": "plan-approve"
+  }
+}
