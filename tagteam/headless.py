@@ -916,6 +916,37 @@ def collect_change_surface(phase: str, cycle_type: str,
         return None
 
 
+_GIT_ESCAPE = re.compile(rb"\\([0-7]{3}|.)", re.S)
+_GIT_CHARS = {b"a": b"\a", b"b": b"\b", b"t": b"\t", b"n": b"\n", b"v": b"\v", b"f": b"\f", b"r": b"\r"}
+
+
+def _git_z(root: str | Path, *args: str) -> list[bytes]:
+    """The NUL-separated fields of a git command: real names, never quoted."""
+    r = subprocess.run(["git", "-C", str(root), *args, "-z"], capture_output=True, timeout=5, check=True)
+    return [x for x in r.stdout.split(b"\0") if x]
+
+
+def _git_name(spelling: str) -> bytes:
+    """The real name behind a path from `compute_scope_diff`. Git quotes a name
+    with a backslash, a quote or (by default) a non-ASCII byte in it, and scope-diff
+    keeps the escapes, with or without the quotes. An unquoted name never has a
+    backslash, so undoing them is unambiguous."""
+    if len(spelling) >= 2 and spelling[0] == spelling[-1] == '"':
+        spelling = spelling[1:-1]
+    return _GIT_ESCAPE.sub(lambda m: bytes([int(m[1], 8) & 255]) if len(m[1]) == 3 else _GIT_CHARS.get(m[1], m[1]),
+                           spelling.encode("utf-8", "surrogateescape"))
+
+
+def _shown_name(raw: bytes, spelling: str) -> str:
+    """The real name, or git's own spelling when the real one would break the
+    prompt: bytes that are not UTF-8, a line break or another control character."""
+    try:
+        name = raw.decode("utf-8")
+    except UnicodeDecodeError:
+        return spelling
+    return name if name.isprintable() else spelling
+
+
 def _review_surface(phase: str, cycle_type: str, project_root: str | Path) -> dict | None:
     plan = cycle_type == "plan"
     if plan:
@@ -931,19 +962,20 @@ def _review_surface(phase: str, cycle_type: str, project_root: str | Path) -> di
     if not scope:
         return None
     try:
-        from tagteam.cycle import _git, _porcelain_path
-        paths = scope.get("paths") or []
-        rc, out = _git(str(project_root), "status", "--porcelain")
-        new = {_porcelain_path(x) for x in out.splitlines() if x.startswith("?? ")} if rc == 0 else set()
-        scope["untracked"] = [p for p in paths if p in new]
-        if plan:
-            # A commit undone in the working tree is still "committed since the
-            # baseline", but its diff is empty: list only what really differs.
-            rc, out = _git(str(project_root), "diff", "--name-only", scope["diff_base"])
-            if rc != 0:
-                return None
-            differs = set(out.splitlines()) | {x.strip('"') for x in out.splitlines()}
-            scope["paths"] = [p for p in paths if p in new or p in differs]
+        from tagteam.cycle import _is_tagteam_artifact
+        new = {x[3:] for x in _git_z(project_root, "status", "--porcelain") if x.startswith(b"?? ")}
+        # A commit undone in the working tree is still "committed since the
+        # baseline", but its diff is empty: a plan lists only what really differs.
+        differs = set(_git_z(project_root, "diff", "--name-only", scope["diff_base"])) if plan else set()
+        names: dict[str, bool] = {}              # as shown -> untracked
+        for p in scope.get("paths") or []:
+            raw = _git_name(p)
+            if plan and raw not in new and raw not in differs:
+                continue
+            shown = _shown_name(raw, p)
+            if not _is_tagteam_artifact(shown):
+                names[shown] = raw in new
+        scope = {**scope, "paths": sorted(names), "untracked": sorted(n for n in names if names[n])}
     except Exception:
         return None if plan else scope
     # An empty list means "something is missing" for an implementation only.
