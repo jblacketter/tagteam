@@ -100,7 +100,7 @@ not work as it stands. The lead's list is unchanged, escaped names included.
   - on implementations, the CHANGE SURFACE block is equal, and the saved second list names the same files;
   - with the guide and the file list taken out of both, the remaining prompts are equal, character for character.
   The script fails on any mismatch, shown by breaking one input of each kind. The counts go into the submission, no Liminal text.
-- [ ] One real `tagteam review` turn runs with the new prompt: this phase's own implementation review, if the arbiter runs it that way. Otherwise the submission says it was not tried.
+- [x] One real `tagteam review` turn runs with the new prompt. Done after the merge: four turns in another project on 2026-12-30 (two plan, two impl), each with the checklist and the plan in the prompt and a recorded verdict.
 
 ## Known limits
 - The evidence is one pilot: ten submissions, one model, one effort. The guide's three parts were not tested apart.

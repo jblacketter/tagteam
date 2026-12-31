@@ -9,11 +9,11 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 103: The reviewer's prompt carries the review guide (review-guide-in-the-prompt)
-- **Status:** ✅ Complete. Plan approved round 2, impl approved round 2 (2026-12-30); gate: 3,394 passed, 7 skipped at `44300a0`. Not tried yet: a live `tagteam review` turn with the new prompt.
+- **Status:** ✅ Complete. Plan approved round 2, impl approved round 2 (2026-12-30); gate: 3,394 passed, 7 skipped at `44300a0`. Merged (PR #97). Four live `tagteam review` turns in another project ran with the new prompt (2026-12-30), each with a recorded verdict. Released in 3.14.28.
 - **Description:** When tagteam starts the reviewer (`tagteam review`, headless watcher), its prompt also carries the review checklist, the plan's text and, for plans, the changed files. Phase 102 found that this made reviews miss fewer blocking defects, by a narrow margin. Arbiter request, 2026-12-30. See `docs/phases/review-guide-in-the-prompt.md`.
 
 ### Phase 102: Does a more detailed prompt make one-window reviews better? (review-guide-measured)
-- **Status:** ✅ Complete (measurement only). Plan approved round 3, results approved round 2 (2026-12-30); gate: 3,347 passed, 7 skipped at `48c916f`. Result: the guide helps, by a narrow margin (missed 8 and 8 of 19 blocking defects without it, 5 and 4 with it). Adding it to the live prompt is proposed, not started.
+- **Status:** ✅ Complete (measurement only). Plan approved round 3, results approved round 2 (2026-12-30); gate: 3,347 passed, 7 skipped at `48c916f`. Result: the guide helps, by a narrow margin (missed 8 and 8 of 19 blocking defects without it, 5 and 4 with it). Added to the live prompt in Phase 103.
 - **Description:** Ten past submissions reviewed with today's live reviewer prompt, and with the same prompt plus the checklist, the plan and diff instructions, twice each, graded blind. No product code. Arbiter request, 2026-12-30. See `docs/phases/review-guide-measured.md`.
 
 ### Phase 101: Are one-window reviews as good as tab reviews? (one-window-measured)
