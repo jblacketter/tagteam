@@ -1,0 +1,16 @@
+{
+  "state": "in-progress",
+  "ready_for": "lead",
+  "round": 1,
+  "phase": "review-guide-measured",
+  "type": "plan",
+  "lead": "claude",
+  "reviewer": "codex",
+  "date": "2026-12-31",
+  "baseline": {
+    "sha": "dead52cdcebeed5ec6e58003aa58dadaea765b14",
+    "dirty_paths": [],
+    "captured_at": "2026-12-31T02:23:17.279590+00:00",
+    "source": "plan-init"
+  }
+}
