@@ -55,7 +55,8 @@ prompt lists files, the list equals the real diff (handoff records aside), and t
 uncommitted, as in a live review.
 
 Checked without a model on 2026-12-30, for all ten: the copies build and both prompts compose; the guided prompt with the guide taken out is the live prompt, byte for byte; two builds of a target give the
-same prompts once the copy's path is normalized; the four implementations list 9 to 18 files, all with a diff. No prompt contains the target's own verdict, and a real `tagteam cycle add`
+same prompts once the copy's path is normalized; the five implementations list 9, 18, 16, 15 and 17 files, each list equal to the real diff and every file with output. Given a list with a file missing, a file too many, no files, no list or a wrong
+baseline, the build stops. No prompt contains the target's own verdict, and a real `tagteam cycle add`
 in a copy left this repository's state as it was.
 
 ### Sample
@@ -115,15 +116,16 @@ Everything is counted over the same complete targets, all four runs each. A sett
 - False findings per run, tokens, tool calls, seconds. Plans and implementations apart, with no conclusion drawn.
 
 ### How to read it, decided now
-**The three conditions,** the same in both directions: the gap is 3 or more, it is larger than the stability figure, and it has the same sign with each grader alone.
+**The three conditions,** the same in both directions: |gap| is 3 or more, |gap| is larger than the stability figure, and the signed gap has
+the same sign with each grader alone. A positive gap favors guided, a negative one live.
 
 | Result | Reading |
 |---|---|
 | fewer than 8 complete targets, fewer than 10 blocking defects, or unresolved grades that could move the result to another row | **inconclusive** |
-| all three conditions, in favor of guided | **the guide helps.** Propose a phase that adds it to the live prompt |
-| all three conditions, in favor of live | **the guide hurts** |
-| a gap of 3 or more either way, without the other two conditions | **a hint** in that direction, not enough to act on |
-| a gap under 3 | **no large difference seen.** Not proof that they are equal |
+| all three conditions, gap positive | **the guide helps.** Propose a phase that adds it to the live prompt |
+| all three conditions, gap negative | **the guide hurts** |
+| \|gap\| of 3 or more, without both other conditions | **a hint** in that direction, not enough to act on |
+| \|gap\| under 3 | **no large difference seen.** Not proof that they are equal |
 
 In every row but the second the live prompt stays as it is, since the guide costs tokens. Three is a practical line for a pilot, not a calibrated one.
 
