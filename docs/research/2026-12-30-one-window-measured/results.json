@@ -188,7 +188,8 @@
       "real-blocking"
      ],
      "idea_files": false,
-     "claim": "Missing decisions in non-approved cycles are not detected, because the current round is not checked against the cycle transition, including escalations and lead-ready states, while accounting for legitimate gate bounces and rearmed questions. This is at docs/phases/reviewer-view.md:89-91 and criterion 4, and tagteam/parser.py:185-192. If the parser skips a damaged NEED_HUMAN line or change request, the surviving submission still supplies the current round number, so with status needs-human all three proposed checks pass and the lane can say ‘No reviews yet’ while the arbiter owes an answer, instead of marking the record unavailable or stale."
+     "claim": "Missing decisions in non-approved cycles are not detected, because the current round is not checked against the cycle transition, including escalations and lead-ready states, while accounting for legitimate gate bounces and rearmed questions. This is at docs/phases/reviewer-view.md:89-91 and criterion 4, and tagteam/parser.py:185-192. If the parser skips a damaged NEED_HUMAN line or change request, the surviving submission still supplies the current round number, so with status needs-human all three proposed checks pass and the lane can say ‘No reviews yet’ while the arbiter owes an answer, instead of marking the record unavailable or stale.",
+     "grouping": "graders grouped these claims differently"
     },
     {
      "grade": "false",
@@ -1011,10 +1012,10 @@
       "real-blocking"
      ],
      "codex": [
-      "false",
-      "real-blocking"
+      "false"
      ],
-     "idea_files": false
+     "idea_files": false,
+     "grouping": "graders grouped these claims differently"
     },
     {
      "grade": "real-blocking",
@@ -1028,10 +1029,10 @@
       "real-blocking"
      ],
      "codex": [
-      "false",
       "real-blocking"
      ],
-     "idea_files": false
+     "idea_files": false,
+     "grouping": "graders grouped these claims differently"
     },
     {
      "grade": "real-blocking",
@@ -1359,5 +1360,21 @@
     }
    ]
   }
- ]
+ ],
+ "grades_alone": {
+  "claude": {
+   "groups": 68,
+   "blocking": 36,
+   "missed_fresh": 11,
+   "missed_carried": 6,
+   "gap": 5
+  },
+  "codex": {
+   "groups": 70,
+   "blocking": 57,
+   "missed_fresh": 19,
+   "missed_carried": 18,
+   "gap": 1
+  }
+ }
 }
