@@ -34,12 +34,13 @@ Size on the ten targets: live 32,000 to 62,000 characters, Phase 101 16,000 to 4
 | | Live | Guided |
 |---|---|---|
 | Prompt | `headless.compose_prompt()`, as `tagteam review` builds it | the same text, plus the guide before `=== COMMAND ===` |
-| Guide | none | three blocks, worded as in `bench.compose_bench_prompt()`: changed files with the diff command, the checklist for the cycle type, the plan's text |
+| Guide | none | three blocks: changed files with `git diff <baseline> -- <path>`, the checklist for the cycle type, the plan's text |
 | Verdict | `tagteam cycle add` in the replay copy | the same |
 | Runs per target | 2 | 2 |
 
 **Why not the Phase 101 prompt itself:** it differs from the live one in six ways at once, so a win would not say what to change, and it cannot be shipped, because
-its contract is written for replays. The guide is the part that could be added to the live prompt.
+its contract is written for replays. The guide is the part that could be added to the live prompt. It says nothing that is true only in a replay (no `HEAD~1`, no
+"`git status` is empty").
 
 Same in all runs: gpt-6.3-astra, effort medium, `workspace-write`, a new `codex exec` with saved memories off, today's contract, one replay directory per run.
 
@@ -49,8 +50,13 @@ Same in all runs: gpt-6.3-astra, effort medium, `workspace-write`, a new `codex 
   the live prompt needs them;
 - the arbiter's `.idea/` files and Liminal's `.playwright-mcp/` are left out.
 
-Checked without a model on 2026-12-30: all ten copies build, both prompts compose, no prompt contains the target's own verdict, and a real `tagteam cycle add` in a copy writes there and
-leaves this repository's state as it was.
+**The live arm must have a working diff too,** or the guide would win for the wrong reason. `prep.py` stops unless, for every implementation, the baseline is the copy's own base commit, the live
+prompt lists files, the list equals the real diff (handoff records aside), and the diff command it shows gives output for each of them. The restored status and state files stay
+uncommitted, as in a live review.
+
+Checked without a model on 2026-12-30, for all ten: the copies build and both prompts compose; the guided prompt with the guide taken out is the live prompt, byte for byte; two builds of a target give the
+same prompts once the copy's path is normalized; the four implementations list 9 to 18 files, all with a diff. No prompt contains the target's own verdict, and a real `tagteam cycle add`
+in a copy left this repository's state as it was.
 
 ### Sample
 Drawn at random (seed 102), at most one submission per phase, from phases since 2026-09-20 with a pinned snapshot and a diff that is not empty. The script did not read the recorded verdicts.
@@ -63,10 +69,17 @@ Drawn at random (seed 102), at most one submission per phase, from phases since 
 Left out: the phases used in Phase 101, and those about reviewing, one-window mode, leftover agents or the demo. At the time, 5 of the 10 were sent back and 5 approved.
 Later rounds hold the historical earlier reviews in their round tail, the same in both arms.
 
+### Order
+Four passes, named before the first run: live 1, live 2, guided 1, guided 2. A script writes the launch order once (seed 102): each target's four runs are spread over four blocks, one per block,
+with every pass equally mixed in, as far as ten targets allow. The order file is kept.
+
 ### Checks after every run
 Thread, directory, model, effort and sandbox are the intended ones. Exactly one reviewer entry was added, in the copy. This repository's and Liminal's own state files are unchanged. No command
-read outside the copy, apart from system tools and the installed tagteam. A run that fails a check is discarded and repeated once from a new copy. A target with a run
-that fails twice is incomplete. Nothing is repeated because of what a review said.
+read outside the copy, apart from system tools and the installed tagteam. A run that fails a check, times out (30 minutes) or records no verdict
+is discarded and repeated once from a new copy, under the same pass label. A target with a run that fails twice is incomplete and leaves every count.
+
+**The first run in the order is the trial, and it counts if it passes.** The script prints only whether the checks passed, never the review. If the set-up itself is at fault, all runs so far are discarded,
+the fault is fixed and written down, and the order starts again. After the first review text has been read by anyone, the set-up no longer changes. Nothing is repeated because of what a review said.
 
 ### Blind grading
 As in Phase 101: strip the source, rewrite as single claims in one style, then a Claude and a Codex process group and grade each target separately. The key's sha256 is recorded first. Changes:
@@ -81,29 +94,42 @@ As in Phase 101: strip the source, rewrite as single claims in one style, then a
   | a document tells the reader to run something that deletes their work | a document's count is off by one |
 
   A small imprecision is minor even if it is untrue. A frequent annoyance is minor if it costs nothing more.
-- Graders name the consequence for every blocking grade.
-- **The arbiter is asked only where the answer can change the count:** blocking against not blocking, or a grouping that changes who found a blocking defect. Other disagreements are reported and count as neither.
+- **A blocking grade needs all three: a concrete trigger, evidence, and a material consequence.** Without one of them it is minor at most. For a plan, the evidence is the plan's own words and
+  what building them would do, not something it merely leaves open.
+- **Tests:** blocking if a test passes with the broken behavior it says it catches, shown by the code or a run. Wanting more coverage is minor.
+- **The arbiter settles, blind and unlabelled, every disagreement that can change the main count:** blocking against not blocking, and any grouping that changes how many blocking defects there are or
+  which runs found them. So two defects found by one run and graded as one are asked about.
+- Disagreements between false and minor are not asked at first. A script reports the lowest and highest count of false findings they allow. If that range crosses the warning line, all of them go to the arbiter,
+  and the lead is told only that it does.
+- What stays open is **unresolved**: its own class, not minor and not false.
 - The recorded reviews add no claims. They decided nothing last time and made more to grade.
 
 ### What is counted
-A settled blocking defect that a run did not report is one miss. Every arm has two runs, so a defect can cost an arm 0, 1 or 2.
+Everything is counted over the same complete targets, all four runs each. A settled blocking defect that a run did not report is one miss for that pass.
 
-- **Gap** = (misses by live − misses by guided) ÷ 2: blocking defects missed per pass over the ten targets.
-- **Noise** = the larger of the two differences between an arm's own first and second pass.
-- For every target: blocking defects, how many of 2 runs found each, and all four verdicts.
-- False findings, unsupported send-backs and wrong approvals, as defined in Phase 101. Tokens, tool calls and seconds per run.
-- Plans and implementations apart, and each grader's own groups and grades alone.
+- **Gap** = (misses in live 1 + live 2 − guided 1 − guided 2) ÷ 2: blocking defects missed per pass.
+- **Stability** = max(|live 1 − live 2|, |guided 1 − guided 2|), on pass totals. It describes how far two passes of one arm came apart. It is not an estimate of noise, because swings on different
+  targets cancel out. So the **discordant catches** (defects found by one run of an arm and not the other) are shown per target and arm.
+- **Each grader alone:** the gap from that grader's own original groups and grades, each group counted once.
+- **Unsupported send-back:** a run that says `REQUEST_CHANGES` while none of its own findings is settled as blocking. **Wrong approval:** a run that approves a target with a blocking defect.
+- False findings per run, tokens, tool calls, seconds. Plans and implementations apart, with no conclusion drawn.
 
 ### How to read it, decided now
+**The three conditions,** the same in both directions: the gap is 3 or more, it is larger than the stability figure, and it has the same sign with each grader alone.
+
 | Result | Reading |
 |---|---|
-| fewer than 8 complete targets, or fewer than 10 blocking defects | **inconclusive** |
-| gap of 3 or more, larger than the noise, and above zero with each grader's own grades | **the guide helps.** Propose a phase that adds it to the live reviewer prompt |
-| gap of 3 or more, but not both of the other conditions | **a hint, not enough to change the prompt** |
-| gap of −3 or less | **the guide hurts.** Leave the prompt as it is |
-| in between | **no large difference seen.** Leave the prompt as it is, since the guide costs tokens. Not proof that they are equal |
+| fewer than 8 complete targets, fewer than 10 blocking defects, or unresolved grades that could move the result to another row | **inconclusive** |
+| all three conditions, in favor of guided | **the guide helps.** Propose a phase that adds it to the live prompt |
+| all three conditions, in favor of live | **the guide hurts** |
+| a gap of 3 or more either way, without the other two conditions | **a hint** in that direction, not enough to act on |
+| a gap under 3 | **no large difference seen.** Not proof that they are equal |
 
-If guided has 3 or more additional unsupported send-backs, or 5 or more additional false findings, over its 20 runs, that is its own warning and is stated next to the result.
+In every row but the second the live prompt stays as it is, since the guide costs tokens. Three is a practical line for a pilot, not a calibrated one.
+
+**False alarm warning:** guided has 3 or more additional unsupported send-backs, or 5 or more additional false findings, over the complete targets. The same lines hold for live. If unresolved grades could
+change it, the warning is inconclusive. **If the guide helps and also trips the warning,** the reading is "finds more, at a price": no proposal to add it, both numbers go to the arbiter, and the
+next step would be a shorter guide.
 
 ## Known limits
 - Ten targets and two passes can show only a large difference. Defects that no run found are invisible.
@@ -123,9 +149,10 @@ runs stop at +15. Reviews run four at a time, each in its own copy.
 
 ## Success Criteria
 - [ ] All ten targets are complete, or the missing ones are named with the reason.
-- [ ] The two prompts of a target differ only by the guide, checked by script for all ten.
+- [ ] The two prompts of a target differ only by the guide, and the live one has a working diff, checked by script at every build.
+- [ ] Pass labels and launch order are written before the first run.
 - [ ] Every run passed the checks above, and the discarded ones are listed.
 - [ ] The key's sha256 is recorded before grading and matches at the count.
-- [ ] Every blocking grade names its consequence, and both graders' answers are kept.
+- [ ] Every blocking grade names its trigger, evidence and consequence, and both graders' answers are kept.
 - [ ] The result is read with the table above, unchanged.
 - [ ] No Liminal content is committed.
