@@ -9,7 +9,7 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 
 ## Phases
 ### Phase 101: Are one-window reviews as good as tab reviews? (one-window-measured)
-- **Status:** 🔄 In progress. Plan approved round 2; results in review.
+- **Status:** ✅ Complete (measurement only). Plan approved round 2, results approved round 2 (2026-12-30); gate: 3,347 passed, 7 skipped at `8f2bc9f`. Result: a warning against fresh reviews, dependent on the grader. Next step proposed, not started: compare the live and detailed review prompts.
 - **Description:** Measure the tokens and the accuracy of one-window reviews against reviews in an open tab: what the session logs say, then a paired replay of 10 past submissions with blind grading. No product code. Arbiter request, 2026-12-30. See `docs/phases/one-window-measured.md`.
 
 ### Phase 100: `session start` follows one-window mode (one-window-session-start)

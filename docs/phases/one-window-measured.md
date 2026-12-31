@@ -3,7 +3,7 @@
 ## Status
 - [x] Plan review: approved round 2 (2026-12-30)
 - [x] Runs and grading (2026-12-30): `docs/research/2026-12-30-one-window-measured/README.md`
-- [ ] Results review
+- [x] Results review: approved round 2 (2026-12-30); gate: 3,347 passed, 7 skipped at `8f2bc9f`
 
 ## Summary
 Arbiter request, 2026-12-30, after a day of using one-window mode: measure its token use, and find out whether the
@@ -159,3 +159,14 @@ target reviews and their warm-ups on 2026-12-30. The weekly allowance is noted b
 - [x] Every real-blocking grade cites code or a reproduction, and both graders' answers are kept.
 - [x] The result is read with the table above, unchanged.
 - [x] No Liminal content and nothing from the private work project beyond the totals above is committed.
+
+## Closeout
+```
+Phase report: one-window-measured: plan approved r2, impl approved r2
+  plan   2 rounds · 1 change request · 0 bounces
+  impl   2 rounds · 1 change request · 0 bounces · gate 2 runs, 4m 16s
+  time   start→approve 49m 45s · implementation before first submit 41m 36s
+         lead 1m 54s (2 spans, 2 unknown) · reviewer 1m 59s (4 spans) · gate 4m 16s (2 spans)  (elapsed; includes relay wait)
+  usage  no usage rows stored under this phase
+```
+The replay and grading runs were made by a script outside tagteam, so they are not in this report.
