@@ -8,6 +8,10 @@ Tagteam - A collaboration framework enabling structured, multi-phase AI-to-AI co
 **Workflow:** Lead / Reviewer with Human Arbiter
 
 ## Phases
+### Phase 103: The reviewer's prompt carries the review guide (review-guide-in-the-prompt)
+- **Status:** 🔄 In progress. Plan in review.
+- **Description:** When tagteam starts the reviewer (`tagteam review`, headless watcher), its prompt also carries the review checklist, the plan's text and, for plans, the changed files. Phase 102 found that this made reviews miss fewer blocking defects, by a narrow margin. Arbiter request, 2026-12-30. See `docs/phases/review-guide-in-the-prompt.md`.
+
 ### Phase 102: Does a more detailed prompt make one-window reviews better? (review-guide-measured)
 - **Status:** ✅ Complete (measurement only). Plan approved round 3, results approved round 2 (2026-12-30); gate: 3,347 passed, 7 skipped at `48c916f`. Result: the guide helps, by a narrow margin (missed 8 and 8 of 19 blocking defects without it, 5 and 4 with it). Adding it to the live prompt is proposed, not started.
 - **Description:** Ten past submissions reviewed with today's live reviewer prompt, and with the same prompt plus the checklist, the plan and diff instructions, twice each, graded blind. No product code. Arbiter request, 2026-12-30. See `docs/phases/review-guide-measured.md`.
