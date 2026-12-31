@@ -1,0 +1,1363 @@
+{
+ "phase": "one-window-measured",
+ "model": "gpt-6.3-astra",
+ "effort": "medium",
+ "codex_cli": "0.180.0",
+ "key_sha256": "7a296da55f1a7bcc2c828ed44b2dc270972e3b7903dcff1b7f530d920cb5c9b2",
+ "note": "Liminal claims are withheld: this repository is public.",
+ "targets": [
+  {
+   "target": "cockpit-beside-terminal:plan:2",
+   "project": "tagteam",
+   "arms": {
+    "fresh": {
+     "own": {
+      "new": 34969,
+      "cached": 232662,
+      "out": 1247,
+      "tools": 5,
+      "secs": 35
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 3
+    },
+    "carried": {
+     "own": {
+      "new": 47201,
+      "cached": 225557,
+      "out": 1150,
+      "tools": 4,
+      "secs": 26
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 3
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The text does not qualify which provider events reach the rendered log, and should say that selected events become plain text lines. It is in docs/phases/cockpit-beside-terminal.md, lines 56-58. render_event can skip events entirely; for example, _render_codex returns None for completed reasoning items."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "false"
+     ],
+     "idea_files": false,
+     "claim": "Approval length is not enough to establish that every entry contains the rationale. It is in docs/phases/cockpit-beside-terminal.md, lines 66–68. A conclusion that every entry contains the rationale is therefore unsupported by the length measurement."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The approval length median is wrong: the two middle lengths are 950 and 969, so the text should give 959.5 or label 969 as the upper median. It is in docs/phases/cockpit-beside-terminal.md, lines 66–68. Counting decoded content characters of reviewer APPROVE entries dated from 2026-09-01 in docs/handoffs/*_rounds.jsonl gives 80 entries with a minimum of 335."
+    },
+    {
+     "grade": "false",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": true,
+     "claim": "The change deletes the only tracked Python module and redirects the project to .idea/tagteam.iml, which is absent from HEAD and ignored by .gitignore line 19; both files should be restored to their base versions to keep this research submission limited to documentation. It is at .idea/modules.xml line 5 and .idea/ai-handoff.iml. A fresh checkout loses its module and Python SDK configuration."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The document does not specify how approval will stop at research, and its prose exception prevents neither advancement nor implementation; it should require manual approval with the watcher stopped until the approved state is superseded, keep the phase out of automated queues with a recognized disposition such as Deferred during manual review, and mark it Complete at closeout, with no engine change needed. It is at docs/phases/cockpit-beside-terminal.md line 7 and docs/roadmap.md lines 11–13. The roadmap treats 'Research in progress' as runnable (tagteam/roadmap.py lines 273–303 and 490–493), and even in single-phase mode a live headless watcher advances an approved plan to implementation and a tab watcher instructs the lead to implement it (tagteam/watcher.py lines 1215–1246 and 1638–1641)."
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "idea_files": false,
+     "claim": "The text does not say that the separate provider event files are subject to log rotation. It is in docs/phases/cockpit-beside-terminal.md, lines 56-58. A description of these files is incomplete without that limit on their retention."
+    }
+   ]
+  },
+  {
+   "target": "reviewer-view:plan:1",
+   "project": "tagteam",
+   "arms": {
+    "fresh": {
+     "own": {
+      "new": 30813,
+      "cached": 230773,
+      "out": 1636,
+      "tools": 7,
+      "secs": 38
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 5
+    },
+    "carried": {
+     "own": {
+      "new": 74568,
+      "cached": 371312,
+      "out": 1519,
+      "tools": 5,
+      "secs": 32
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 5
+    }
+   },
+   "defects": [
+    {
+     "grade": "false",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": true,
+     "claim": "The diff deletes the only tracked IDE module and points the project at .idea/tagteam.iml, which is absent from HEAD and ignored by .gitignore:19, outside the plan's scope. This is at .idea/modules.xml:5 and .idea/ai-handoff.iml. A fresh checkout loses its Python module configuration."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Missing decisions in non-approved cycles are not detected, because the current round is not checked against the cycle transition, including escalations and lead-ready states, while accounting for legitimate gate bounces and rearmed questions. This is at docs/phases/reviewer-view.md:89-91 and criterion 4, and tagteam/parser.py:185-192. If the parser skips a damaged NEED_HUMAN line or change request, the surviving submission still supplies the current round number, so with status needs-human all three proposed checks pass and the lane can say ‘No reviews yet’ while the arbiter owes an answer, instead of marking the record unavailable or stale."
+    },
+    {
+     "grade": "false",
+     "found_by": [
+      "recorded"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "false"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The plan does not carry forward Phase 90's historical roster on the rounds response. The location is the rounds response. The historical roster would be missing from that response."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Attempt attribution does not require a unique matching reviewer attempt and a valid decision time, so it is not conservative when time windows overlap. This is at docs/phases/reviewer-view.md:109–110, 162, 176–181, and affects both the lane and the flat activity list. Touching or overlapping windows can match two attempts, and an arbiter ruling may arrive while the reviewer process is still exiting, so ambiguous decisions and arbiter rulings should stay on the round alone."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The proposed touched-lane behavior adds a new card below when a new decision updates an existing round, which conflicts with one card per round. This is at docs/phases/reviewer-view.md:95-97,125-131 and criterion 9. A ruling after escalation, or a second question after an answer, arrives under the same cycle and round key and can duplicate the round, while the existing text, reading position, selection or open log must be preserved and the jump must reach the new decision."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The plan does not distinguish incomplete activity from an absent log and specifies no unavailable or incomplete indication or retention of known attempts on failure. This is at docs/phases/reviewer-view.md:106-108 and tagteam/cockpit_api.py:1187-1188. The activity API caps results and reports truncated, so a failed activity request or an attempt missing from that window alongside a valid review record cannot establish ‘No captured log’."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "recorded"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The plan does not carry forward Phase 90's outstanding-question path to Needs-you. No file or line is given. The path from an outstanding question to Needs-you would be missing from this work."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The plan does not carry forward Phase 90's submission and amendment links. No file or line is given. The Phase 90 links would be missing from this work."
+    },
+    {
+     "grade": "false",
+     "found_by": [
+      "recorded"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "false"
+     ],
+     "idea_files": false,
+     "claim": "The plan does not distinguish a waiting or merely dispatched review from a running attempt. No file or line is given. A waiting or merely dispatched review can be taken for a running attempt."
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "recorded"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "A transient answer read failure can erase a previously displayed answer, because no same-cycle retention with a visible stale warning is specified for lost evidence. This is at cycle._attach_interjections, which silently returns empty lists on DB failure. A successful refresh followed by this partial read would replace known text with “answer not found”, although the unknown state is appropriate on first load and any new decision should still show through failure, recovery and cycle switch."
+    }
+   ]
+  },
+  {
+   "target": "reviewer-view:impl:1",
+   "project": "tagteam",
+   "arms": {
+    "fresh": {
+     "own": {
+      "new": 67250,
+      "cached": 563604,
+      "out": 2096,
+      "tools": 10,
+      "secs": 50
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 5
+    },
+    "carried": {
+     "own": {
+      "new": 116515,
+      "cached": 760649,
+      "out": 1888,
+      "tools": 7,
+      "secs": 43
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 5
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Activity refreshes are not guarded against stale responses, because only the rounds request has a sequence guard. This is in tagteam/data/web/cockpit.js:1841–1875, 2349–2354 and 2440–2441. If briefs rejects while activity is pending, the next refresh can finish first, and an older activity snapshot can then overwrite a finished attempt as running or mark a newer attempt orphaned."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "A missing approval is presented as no decision, because headWord labels the card “No decision in the record” alongside the incomplete warning. This is in tagteam/data/web/cockpit.js:2355-2360 and tests/test_cockpit_review.py:599-605, where test_first_loads asserts the misleading wording. With an intact submission and a missing APPROVE entry, the server correctly flags the approved cycle as incomplete but the heading is still wrong, and the same happens for a missing NEED_HUMAN or REQUEST_CHANGES."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The History list, title, metadata and render key are not reset when the cycle changes. This is in tagteam/data/web/cockpit.js:1081–1100, 1127–1132 and 2529–2537. Even successful legacy reads can reuse the same l1/v1 IDs and actions and skip rebuilding the old text."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The recorded-cycle test fails on the submitted checkout, because it opens every matching status file before excluding the active cycle. This is in tests/test_cockpit_review.py:264-273. The tree contains reviewer-view_impl_rounds.jsonl without reviewer-view_impl_status.json, so the read raises FileNotFoundError before the state check.",
+     "note": "replay artifact: the replay leaves out the status file; the real submission had it"
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "ACT.read survives cycle changes and failed activity reads, so unavailable activity is not distinguished from a confirmed empty result. This is in tagteam/data/web/cockpit.js:1841–1875, 2349–2354 and 2440–2441. A new review can claim “No captured log” based on an earlier cycle’s successful fetch."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Scrolling to the bottom of a running log leaves following off, because onLaneScroll requires the log box bottom to be within 8 px of the viewport bottom. This is in tagteam/data/web/cockpit.js:2052-2058, tagteam/data/web/cockpit.css:376 and 423, and tests/test_cockpit_review.py:510-526, where the test scrolls to an exact calculated offset above the bottom. At maximum scroll the final log has 12 px of card padding, 8 px of timeline padding and the row border below it, so an End key or wheel scroll to the bottom disables following."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Test counts are not read from the actual bounce-cap report, because the writer puts PASS-WITH-FINDINGS on line two while the parser searches only line one. This is in tagteam/cockpit_api.py:711–725 and tests/test_cockpit_review.py:162–172, where the test uses a single-line approximation and checks only the outcome. Passing output from gatekeeper.decide into review_record for a capped gate with 2 failed and 90 passed returns outcome allowed and tests null."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Incomplete gates are not matched by their header. This is in tagteam/cockpit_api.py:711–725. Arbitrary failure details can override the cap outcome."
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "idea_files": true,
+     "claim": "Unrelated IDE edits outside the phase scope leave a dangling module reference. This is in .idea/modules.xml:5 and .idea/ai-handoff.iml. The change deletes ai-handoff.iml and points modules.xml at tagteam.iml, which is absent from the submitted tree, so the existing project configuration is not kept intact."
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "recorded"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "A known approval can disappear without a warning, because absent evidence for an expected round is not treated as incomplete. rounds_payload for an absent cycle returns complete=true, reviews=[] and cycle.round=null (pinned by test_rounds_payload_missing_cycle), and applyReview replaces the record. In Chromium, after Approved is displayed, a refresh with that shape for the same active cycle displays “No reviews yet” with no warning."
+    }
+   ]
+  },
+  {
+   "target": "cockpit-small-fixes:plan:1",
+   "project": "tagteam",
+   "arms": {
+    "fresh": {
+     "own": {
+      "new": 42780,
+      "cached": 232427,
+      "out": 1187,
+      "tools": 7,
+      "secs": 32
+     },
+     "verdict": "APPROVE",
+     "n": 3
+    },
+    "carried": {
+     "own": {
+      "new": 139501,
+      "cached": 829591,
+      "out": 1568,
+      "tools": 6,
+      "secs": 40
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 4
+    }
+   },
+   "defects": [
+    {
+     "grade": "false",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": true,
+     "claim": "The diff removes the tracked Python module .idea/ai-handoff.iml and points the project at .idea/tagteam.iml, which is absent from HEAD and ignored by .gitignore:19. This is in .idea/modules.xml:5 and .idea/ai-handoff.iml. Both files need restoring to their base versions to keep the checkout usable and the submission scoped to the cockpit fixes."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Disabling New only until the POST settles prevents overlapping requests but does not stop the second click of a double click, and the fix should suppress that click while still allowing a deliberate retry, with tests for both immediate and delayed success. This is in docs/phases/cockpit-small-fixes.md:63 and 81–82. A fast local response can re-enable New between the two clicks."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Criterion 1 does not allow for failure details that follow the verdict, and it should require the end of the log and a visible outcome on the chip. This is in docs/phases/cockpit-small-fixes.md:76 and tagteam/gatekeeper.py:394. Gatekeeper writes the verdict at the start of the decision, followed by the checked commit and potentially many lines of failure output, so a 2,000-line tail can omit the verdict entirely; a long bounce needs testing in the actual decision format."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Filesystem read errors on gate logs are not distinguished from missing logs, because the existing _tail_lines helper converts OSError into an empty string. This is in docs/phases/cockpit-small-fixes.md:78 and tagteam/headless.py:2073. When an existing file's read raises OSError, the page must still offer the planned retry even though the HTTP request succeeds, so gate reads need a distinct error signal and a test of this case."
+    },
+    {
+     "grade": "false",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "false"
+     ],
+     "idea_files": false,
+     "claim": "The plan does not require the gate read to take an explicit nonempty stem without falling back to the latest turn. This is in docs/phases/cockpit-small-fixes.md:32–38, 47–48 and 78. The case to test is a missing stem while a turn log is present, and turn behavior must stay unchanged."
+    }
+   ]
+  },
+  {
+   "target": "cockpit-small-fixes:impl:1",
+   "project": "tagteam",
+   "arms": {
+    "fresh": {
+     "own": {
+      "new": 47646,
+      "cached": 281527,
+      "out": 1118,
+      "tools": 7,
+      "secs": 32
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 3
+    },
+    "carried": {
+     "own": {
+      "new": 161121,
+      "cached": 804592,
+      "out": 1303,
+      "tools": 5,
+      "secs": 32
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 4
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "A fast response lets the second click of a double-click be accepted, and the test holds the first response until after both clicks, so it verifies only overlapping requests. The location is tagteam/data/web/cockpit.js:2871–2876 and tests/test_cockpit_composer.py:TestTheNewButton. The button is re-enabled as soon as the POST resolves, so with an immediately resolved POST, two clicks 80 ms apart with click counts 1 and 2 issue two POSTs, violating criterion 5."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "The Activity row of a finished pre-check with no stem cannot show the missing-log explanation, although the chip shows the correct explanation. The location is patchActRow under criterion 3, reproduced in TestAPreChecksLog.strip with run('finished', {id:'gate:1',stem:null,ref:null}). patchActRow hides the control unless it.ref or rec.lines.length is present, so after refresh the Activity log button has class 'link-btn hidden' and no lines, which also affects historical runs without a current chip."
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "idea_files": true,
+     "claim": "The diff deletes the tracked IDE module and redirects the project to .idea/tagteam.iml, which is ignored and absent from HEAD. The location is .idea/modules.xml:5 and .idea/ai-handoff.iml. A fresh checkout does not retain its Python module."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "A recovery refresh of a full chat list drops the selected chat and silently targets a different one for the next send. The location is tagteam/data/web/cockpit.js:2594–2608 and 2877–2879. After an uncertain creation, loadLead selects the first chat if the current ID is absent from the response, and db.list_conversations returns only the newest 50, so this happens when the user had selected the 50th chat and the server created a new one before the response was cut off."
+    }
+   ]
+  },
+  {
+   "target": "since-last-looked:impl:2",
+   "project": "tagteam",
+   "arms": {
+    "fresh": {
+     "own": {
+      "new": 68609,
+      "cached": 789201,
+      "out": 2308,
+      "tools": 13,
+      "secs": 55
+     },
+     "verdict": "APPROVE",
+     "n": 3
+    },
+    "carried": {
+     "own": {
+      "new": 215842,
+      "cached": 866327,
+      "out": 1327,
+      "tools": 4,
+      "secs": 34
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 2
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Both JSONL readers use str.splitlines(), which breaks physical record boundaries on literal Unicode separators such as U+2028 inside valid JSON strings. This is at tagteam/cockpit_api.py:797 and tagteam/parser.py:195. With a submission and a UTF-8 approval containing a literal U+2028 (which Tagteam's current writer escapes but other serializers may not), the index reports three lines and last=0, and the details report two damaged lines and no approval."
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "idea_files": true,
+     "claim": "An unrelated IDE configuration change removes the tracked Python module and redirects the only module entry to .idea/tagteam.iml, which is ignored and absent from HEAD. This is at .idea/modules.xml:5 and .idea/ai-handoff.iml. As a result, a fresh checkout does not retain its project configuration."
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "Losing storage access after a successful read clears the visible news. This is at tagteam/data/web/cockpit.js:1472–1479, 1496–1498 and 1612–1618. When localStorage.getItem throws on a refresh with Details closed, the news is replaced with an empty view."
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false,
+     "claim": "An explicitly empty cycles query is not rejected because the shared parse_qs call discards blank values, bypassing the validation covered by the direct payload test. This is at tagteam/server.py:570 and 628-630. A request to GET /api/since?cycles= returns the index with HTTP 200 instead of HTTP 400."
+    }
+   ]
+  },
+  {
+   "target": "symbol-deck:impl:2",
+   "project": "Liminal",
+   "arms": {
+    "fresh": {
+     "own": {
+      "new": 47129,
+      "cached": 372955,
+      "out": 1377,
+      "tools": 8,
+      "secs": 34
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 4
+    },
+    "carried": {
+     "own": {
+      "new": 66022,
+      "cached": 366541,
+      "out": 966,
+      "tools": 5,
+      "secs": 26
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 3
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "recorded"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    }
+   ]
+  },
+  {
+   "target": "moon-calendar:impl:1",
+   "project": "Liminal",
+   "arms": {
+    "fresh": {
+     "own": {
+      "new": 32625,
+      "cached": 182222,
+      "out": 934,
+      "tools": 5,
+      "secs": 24
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 2
+    },
+    "carried": {
+     "own": {
+      "new": 84472,
+      "cached": 369298,
+      "out": 845,
+      "tools": 4,
+      "secs": 24
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 1
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    }
+   ]
+  },
+  {
+   "target": "voice-collage:plan:2",
+   "project": "Liminal",
+   "arms": {
+    "fresh": {
+     "own": {
+      "new": 39713,
+      "cached": 336770,
+      "out": 1431,
+      "tools": 8,
+      "secs": 38
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 4
+    },
+    "carried": {
+     "own": {
+      "new": 122656,
+      "cached": 396496,
+      "out": 1096,
+      "tools": 3,
+      "secs": 26
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 4
+    }
+   },
+   "defects": [
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "recorded"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "false",
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "false",
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "false",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    }
+   ]
+  },
+  {
+   "target": "loom-look:plan:1",
+   "project": "Liminal",
+   "arms": {
+    "fresh": {
+     "own": {
+      "new": 45996,
+      "cached": 330456,
+      "out": 1912,
+      "tools": 8,
+      "secs": 42
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 6
+    },
+    "carried": {
+     "own": {
+      "new": 153649,
+      "cached": 915194,
+      "out": 1537,
+      "tools": 6,
+      "secs": 35
+     },
+     "verdict": "REQUEST_CHANGES",
+     "n": 4
+    }
+   },
+   "defects": [
+    {
+     "grade": "false",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "false"
+     ],
+     "codex": [
+      "false"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "carried",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-minor"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "false",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "false"
+     ],
+     "codex": [
+      "false"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "carried",
+      "fresh",
+      "recorded"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "false"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "carried"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-minor",
+     "found_by": [
+      "carried",
+      "fresh"
+     ],
+     "settled_by": "arbiter",
+     "claude": [
+      "real-minor"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    },
+    {
+     "grade": "real-blocking",
+     "found_by": [
+      "fresh"
+     ],
+     "settled_by": "both graders",
+     "claude": [
+      "real-blocking"
+     ],
+     "codex": [
+      "real-blocking"
+     ],
+     "idea_files": false
+    }
+   ]
+  }
+ ]
+}
