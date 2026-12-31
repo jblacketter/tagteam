@@ -64,6 +64,11 @@ same mark. Without such files the block for an implementation is byte for byte t
 From the plan's approval: a plan's list holds only files that differ from the baseline now. A commit undone in the working tree is left out, because its diff is empty. The phase name is checked before the scope
 lookup too.
 
+### File names (added in implementation review)
+Git writes a name such as `café.md` in an escaped form by default, and a diff command with that form shows nothing. The reviewer's list gives the real name, compared with git's NUL-separated output. A name with a
+line break or another control character, or with bytes that are not UTF-8, keeps git's escaped form: it could otherwise add lines to the prompt or stop it from being sent. For such a name the printed command does
+not work as it stands. The lead's list is unchanged, escaped names included.
+
 ### Differences from the tested prompt
 1. **One file list, not two.** On implementations the tested prompt named the changed files twice: in today's CHANGE SURFACE block and in the guide. The set of files and the diff command were the same. The guide's list
    also had status letters (`M`, `A`). The second list is left out.
