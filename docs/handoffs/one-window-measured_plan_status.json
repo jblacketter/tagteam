@@ -1,7 +1,7 @@
 {
-  "state": "in-progress",
-  "ready_for": "lead",
-  "round": 1,
+  "state": "approved",
+  "ready_for": null,
+  "round": 2,
   "phase": "one-window-measured",
   "type": "plan",
   "lead": "claude",
@@ -12,5 +12,14 @@
     "dirty_paths": [],
     "captured_at": "2026-12-31T01:20:34.114840+00:00",
     "source": "plan-init"
+  },
+  "impl_boundary": {
+    "sha": "a0a3749a3e83be84ea807b1ea3caf244cdecab57",
+    "dirty": {
+      "docs/handoffs/one-window-measured_plan_rounds.jsonl": "65cd8d986368547a651ee7a774ceb446e6eeadb8d42b9694fd0fb794e3b4a335",
+      "docs/handoffs/one-window-measured_plan_status.json": "7db565f0630c7953dd11683c34f958d96eb86cbdebc264eb2d0b588443b79585"
+    },
+    "captured_at": "2026-12-31T01:22:25.275250+00:00",
+    "source": "plan-approve"
   }
 }
