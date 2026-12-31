@@ -1,8 +1,8 @@
 # Phase 101: Are one-window reviews as good as tab reviews? (one-window-measured)
 
 ## Status
-- [ ] Plan review
-- [ ] Runs and grading
+- [x] Plan review: approved round 2 (2026-12-30)
+- [x] Runs and grading (2026-12-30): `docs/research/2026-12-30-one-window-measured/README.md`
 - [ ] Results review
 
 ## Summary
@@ -34,6 +34,11 @@ Codex session log that made it. Inline: `tagteam review`, 2026-12-30. Headless: 
 - The lead accepted every finding in the 15 inline change requests. Weak evidence: a lead can accept a wrong finding.
 - **This cannot answer the question.** The groups reviewed different work, 46 tab reviews used gpt-6.2-astra, tabs run with full access
   and fresh reviews in `workspace-write`, and nothing here shows what a review missed.
+
+## Outcome
+**A warning against fresh reviews**, by the table below: they missed 13 of 39 blocking defects, the carried session 8. The gap is 5, with 10 complete pairs. It is not proof: the
+split could be chance, and it disappears when minor defects count too. Details, checks and deviations are in the research document. Recommendation: try keeping the
+reviewer's session within a phase, as a phase of its own.
 
 ## Scope
 **In:** a paired replay of 10 past submissions, blind grading, a results document, a recommendation.
@@ -148,9 +153,9 @@ target reviews and their warm-ups on 2026-12-30. The weekly allowance is noted b
 - Scripts, replay copies, event logs, the key and all Liminal text stay in the ignored `.tagteam/one-window-measured/`.
 
 ## Success Criteria
-- [ ] All 10 targets are complete pairs, or the missing ones are named with the reason.
-- [ ] Every step's thread, directory, settings and reads were checked before the next step.
-- [ ] The key's sha256 is recorded before grading starts, and matches at the end.
-- [ ] Every real-blocking grade cites code or a reproduction, and both graders' answers are kept.
-- [ ] The result is read with the table above, unchanged.
-- [ ] No Liminal content and nothing from the private work project beyond the totals above is committed.
+- [x] All 10 targets are complete pairs, or the missing ones are named with the reason.
+- [x] Every step's thread, directory, settings and reads were checked before the next step.
+- [x] The key's sha256 is recorded before grading starts, and matches at the end.
+- [x] Every real-blocking grade cites code or a reproduction, and both graders' answers are kept.
+- [x] The result is read with the table above, unchanged.
+- [x] No Liminal content and nothing from the private work project beyond the totals above is committed.
